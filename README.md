@@ -88,10 +88,15 @@ is uploaded, and there are no ads, trackers, analytics or accounts.
 
 ## For developers
 
-The app is written in Kotlin with Jetpack Compose. The Bluetooth protocol was
-reverse-engineered by [Tim Schneeberger](https://github.com/timschneeb/GalaxyBudsClient)
-and the GalaxyBudsClient contributors; this app's interface was written from
-scratch, using Samsung's apps only as a visual reference.
+The app is written in Kotlin with Jetpack Compose.
+
+The Bluetooth protocol is not original to this project. It was reverse-engineered
+by [Tim Schneeberger](https://github.com/timschneeb/GalaxyBudsClient) and the
+GalaxyBudsClient contributors, and OpenGXBuds talks to the earbuds with that
+protocol — the same messages, frame layout and commands, quirks included.
+
+The interface was written from scratch, using Samsung's own apps only as a
+visual reference.
 
 The code is organised by job: `protocol/` builds and parses the messages the
 earbuds understand, `service/` keeps the Bluetooth connection alive, `state/`
