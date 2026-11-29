@@ -1,0 +1,100 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "59378560a97f1bc0a0b0f684da338b78",
+    "entities": [
+      {
+        "tableName": "history",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `placementL` INTEGER NOT NULL, `placementR` INTEGER NOT NULL, `batteryL` INTEGER, `batteryR` INTEGER, `batteryCase` INTEGER, `isChargingL` INTEGER, `isChargingR` INTEGER, `isChargingCase` INTEGER, `hostDevice` INTEGER, `noiseControlMode` INTEGER, `timestamp` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "placementL",
+            "columnName": "placementL",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "placementR",
+            "columnName": "placementR",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "batteryL",
+            "columnName": "batteryL",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "batteryR",
+            "columnName": "batteryR",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "batteryCase",
+            "columnName": "batteryCase",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isChargingL",
+            "columnName": "isChargingL",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isChargingR",
+            "columnName": "isChargingR",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isChargingCase",
+            "columnName": "isChargingCase",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "hostDevice",
+            "columnName": "hostDevice",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "noiseControlMode",
+            "columnName": "noiseControlMode",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "timestamp",
+            "columnName": "timestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_history_timestamp",
+            "unique": false,
+            "columnNames": [
+              "timestamp"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_history_timestamp` ON `${TABLE_NAME}` (`timestamp`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '59378560a97f1bc0a0b0f684da338b78')"
+    ]
+  }
+}

@@ -1,0 +1,1136 @@
+package com.galaxybuds.client.state
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Application
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothManager as AndroidBluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.galaxybuds.client.bt.BluetoothManager
+import com.galaxybuds.client.core.MsgId
+import com.galaxybuds.client.core.Models
+import com.galaxybuds.client.core.NoiseControlMode
+import com.galaxybuds.client.core.SppMessage
+import com.galaxybuds.client.core.Uuids
+import com.galaxybuds.client.protocol.ExtendedStatusUpdateEvent
+import com.galaxybuds.client.protocol.SppMessageReceiver
+import com.galaxybuds.client.protocol.StatusUpdateEvent
+import com.galaxybuds.client.protocol.decoders.DebugGetAllDataDecoder
+import com.galaxybuds.client.protocol.decoders.DebugSerialNumberDecoder
+import com.galaxybuds.client.protocol.decoders.FitTestDecoder
+import com.galaxybuds.client.protocol.decoders.MuteUpdateDecoder
+import com.galaxybuds.client.protocol.decoders.NoiseControlUpdateDecoder
+import com.galaxybuds.client.protocol.encoders.LockTouchpadEncoder
+import com.galaxybuds.client.protocol.encoders.SetEqualizerEncoder
+import com.galaxybuds.client.core.TouchOption
+import com.galaxybuds.client.core.PlacementState
+import com.galaxybuds.client.core.NoiseControlCycleMode
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+import com.galaxybuds.client.model.database.AppDatabase
+import com.galaxybuds.client.model.database.HistoryRecord
+
+import com.galaxybuds.client.model.CustomAction
+import com.galaxybuds.client.model.CustomActionStore
+import com.galaxybuds.client.service.BudsConnectionService
+
+import com.galaxybuds.client.device.Features
+import com.galaxybuds.client.protocol.encoders.FmgMuteEarbudEncoder
+
+import com.galaxybuds.client.core.DeviceId
+
+/**
+ * Central device state. Consumes SppMessageReceiver events and exposes Compose-ready flows.
+ * Strictly passive connection logic: only connects SPP if A2DP is already established.
+ */
+class DeviceViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val db = AppDatabase.getDatabase(application)
+    private val historyDao = db.historyDao()
+    private var currentAddress: String? = null
+    
+    private var a2dpProxy: BluetoothA2dp? = null
+    private var headsetProxy: BluetoothHeadset? = null
+
+    private val bluetoothReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val action = intent.action
+            val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+            }
+
+            val storedAddress = PreferencesStore.deviceAddress
+            if (device != null && device.address == storedAddress) {
+                val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_DISCONNECTED)
+                
+                when (action) {
+                    BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
+                        _uiState.value = _uiState.value.copy(isAudioConnected = state == BluetoothProfile.STATE_CONNECTED)
+                        if (state == BluetoothProfile.STATE_CONNECTED && !BluetoothManager.isConnected) {
+                            val modelName = PreferencesStore.deviceModel
+                            val model = Models.entries.firstOrNull { it.name == modelName } ?: Models.NULL
+                            connectToDevice(device.address, model, PreferencesStore.deviceName)
+                        }
+                    }
+                    BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED -> {
+                        _uiState.value = _uiState.value.copy(isCallsConnected = state == BluetoothProfile.STATE_CONNECTED)
+                    }
+                }
+            }
+        }
+    }
+
+    private val profileListener = object : BluetoothProfile.ServiceListener {
+        @SuppressLint("MissingPermission")
+        override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
+            val storedAddress = PreferencesStore.deviceAddress
+            
+            when (profile) {
+                BluetoothProfile.A2DP -> {
+                    a2dpProxy = proxy as? BluetoothA2dp
+                    if (storedAddress != null) {
+                        val isConnected = a2dpProxy?.connectedDevices?.any { it.address == storedAddress } == true
+                        _uiState.value = _uiState.value.copy(isAudioConnected = isConnected)
+                        
+                        if (isConnected && !BluetoothManager.isConnected) {
+                            val modelName = PreferencesStore.deviceModel
+                            val model = Models.entries.firstOrNull { it.name == modelName } ?: Models.NULL
+                            connectToDevice(storedAddress, model, PreferencesStore.deviceName)
+                        }
+                    }
+                }
+                BluetoothProfile.HEADSET -> {
+                    headsetProxy = proxy as? BluetoothHeadset
+                    if (storedAddress != null) {
+                        val isConnected = headsetProxy?.connectedDevices?.any { it.address == storedAddress } == true
+                        _uiState.value = _uiState.value.copy(isCallsConnected = isConnected)
+                    }
+                }
+            }
+        }
+        override fun onServiceDisconnected(profile: Int) {
+            when (profile) {
+                BluetoothProfile.A2DP -> a2dpProxy = null
+                BluetoothProfile.HEADSET -> headsetProxy = null
+            }
+        }
+    }
+
+    // Every field is a primitive, enum, String? or another immutable type, so the
+    // compiler-visible stability contract holds and Compose can skip consumers
+    // whose fields did not actually change.
+    @Immutable
+    data class UiState(
+        val connected: Boolean = false,
+        val model: Models = Models.NULL,
+        val deviceName: String? = null,
+        val batteryL: Int? = null,
+        val batteryR: Int? = null,
+        val batteryCase: Int? = null,
+        val isLeftCharging: Boolean = false,
+        val isRightCharging: Boolean = false,
+        val isCaseCharging: Boolean = false,
+        val placementL: PlacementState = PlacementState.Disconnected,
+        val placementR: PlacementState = PlacementState.Disconnected,
+        val serialLeft: String? = null,
+        val serialRight: String? = null,
+        val buildInfo: String? = null,
+        val hardwareVersion: String? = null,
+        val softwareVersion: String? = null,
+        val noiseControlMode: NoiseControlMode = NoiseControlMode.Off,
+        val noiseControlTouchOff: Boolean = false,
+        val noiseControlTouchAnc: Boolean = false,
+        val noiseControlTouchAmbient: Boolean = false,
+        val noiseControlTouchAdaptive: Boolean = false,
+        val noiseControlTouchLeftOff: Boolean = false,
+        val noiseControlTouchLeftAnc: Boolean = false,
+        val noiseControlTouchLeftAmbient: Boolean = false,
+        val noiseControlTouchLeftAdaptive: Boolean = false,
+        val equalizerEnabled: Boolean = false,
+        val equalizerMode: Int = 0,
+        val touchpadLocked: Boolean = false,
+        val sideSingleTap: Boolean = true,
+        val sideDoubleTap: Boolean = true,
+        val sideTripleTap: Boolean = true,
+        val sideTouchHold: Boolean = true,
+        val sideDoubleTapForCallOn: Boolean = true,
+        val sideTouchHoldForCallOn: Boolean = true,
+        val touchpadOptionL: TouchOption? = null,
+        val touchpadOptionR: TouchOption? = null,
+        val customActionL: CustomAction? = null,
+        val customActionR: CustomAction? = null,
+        val deviceColor: Int = 0,
+        val leftImage: String? = null,
+        val rightImage: String? = null,
+        val sideToneEnabled: Boolean = false,
+        val callPathControl: Boolean = false,
+        val seamlessConnection: Boolean = false,
+        val isAudioConnected: Boolean = false,
+        val isCallsConnected: Boolean = false,
+        val soundBalance: Int = 16,
+        val noiseControlsOneEarbud: Boolean = false,
+        val ambientOneEarbud: Boolean = false,
+        val ambientCustomEnabled: Boolean = false,
+        val ambientCustomVolL: Int = 0,
+        val ambientCustomVolR: Int = 0,
+        val ambientCustomTone: Int = 0,
+        val isSearching: Boolean = false,
+        val isLeftMuted: Boolean = false,
+        val isRightMuted: Boolean = false,
+        val fitTestActive: Boolean = false,
+        val fitTestLeft: FitTestDecoder.Result? = null,
+        val fitTestRight: FitTestDecoder.Result? = null,
+        val leftTemp: Double? = null,
+        val rightTemp: Double? = null,
+        val error: String? = null,
+        val connecting: Boolean = false,
+    )
+
+    private val _uiState = MutableStateFlow(loadInitialState())
+    val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    // Persisted display preferences, exposed as observable state rather than read
+    // from SharedPreferences inside composition (which never recomposed) or held
+    // as local remember state in the root composable (lost on rotation).
+    private val _amoledTheme = MutableStateFlow(PreferencesStore.isAmoledTheme)
+    val amoledTheme: StateFlow<Boolean> = _amoledTheme.asStateFlow()
+
+    private val _forceAdaptive = MutableStateFlow(PreferencesStore.forceAdaptiveLayout)
+    val forceAdaptive: StateFlow<Boolean> = _forceAdaptive.asStateFlow()
+
+    private val _keepInBackground = MutableStateFlow(PreferencesStore.runInBackground)
+    val keepInBackground: StateFlow<Boolean> = _keepInBackground.asStateFlow()
+
+    fun setAmoledTheme(enabled: Boolean) {
+        _amoledTheme.value = enabled
+        PreferencesStore.isAmoledTheme = enabled
+    }
+
+    fun setForceAdaptive(enabled: Boolean) {
+        _forceAdaptive.value = enabled
+        PreferencesStore.forceAdaptiveLayout = enabled
+    }
+
+    /**
+     * Toggles the foreground connection service. Physical long-press handling
+     * requires the app process and its socket to stay alive, so this is exposed
+     * to the user in the settings list.
+     */
+    fun setKeepInBackground(enabled: Boolean) {
+        _keepInBackground.value = enabled
+        PreferencesStore.runInBackground = enabled
+        if (enabled) BudsConnectionService.start(getApplication())
+        else BudsConnectionService.stop(getApplication())
+    }
+
+    private var refreshJob: Job? = null
+
+    /**
+     * True while the UI is at least started. The periodic debug refresh exists
+     * to keep the visible battery/status screen fresh; in the background the
+     * earbuds push changes anyway, so polling only woke the radio and the CPU.
+     */
+    private var uiVisible = false
+
+    /** Called from the activity lifecycle (ON_START / ON_STOP). */
+    fun setUiVisible(visible: Boolean) {
+        if (uiVisible == visible) return
+        uiVisible = visible
+        if (!visible) {
+            refreshJob?.cancel()
+            refreshJob = null
+        } else if (BluetoothManager.isConnected) {
+            startStatusRefresh()
+        }
+    }
+
+    /** Requests a fresh status now and every 12 s while the UI is visible. */
+    private fun startStatusRefresh() {
+        if (!uiVisible || refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
+            while (uiVisible && BluetoothManager.isConnected) {
+                send(SppMessage(MsgId.DEBUG_GET_ALL_DATA, model = _uiState.value.model))
+                delay(12_000)
+            }
+        }
+    }
+
+    /** Serializes history compare-and-insert (see [persistHistory]). */
+    private val historyMutex = Mutex()
+
+    /** The trim query scans the whole table, so it runs every N inserts. */
+    private var historyInsertsSinceTrim = 0
+
+    /** Address actually being written to: session address or the persisted selection. */
+    private fun targetAddress(): String? = currentAddress ?: PreferencesStore.deviceAddress
+
+    /** Last extended-status cache payload written, for change detection (see updateStatus). */
+    private var lastCacheSnapshot: Map<String, String?>? = null
+    private var lastCacheAddress: String? = null
+
+    private companion object {
+        /** Retention cap for the history table. */
+        const val HISTORY_ROW_LIMIT = 2000
+    }
+
+    private fun loadInitialState(): UiState {
+        val address = PreferencesStore.deviceAddress
+        val modelName = PreferencesStore.deviceModel
+        if (address != null && modelName != null) {
+            val model = Models.entries.firstOrNull { it.name == modelName } ?: Models.NULL
+            return UiState(
+                connected = BluetoothManager.isConnected,
+                model = model,
+                deviceName = PreferencesStore.deviceName ?: PreferencesStore.getDeviceCache(address, "name"),
+                serialLeft = PreferencesStore.getDeviceCache(address, "serialL"),
+                serialRight = PreferencesStore.getDeviceCache(address, "serialR"),
+                hardwareVersion = PreferencesStore.getDeviceCache(address, "hwRev"),
+                softwareVersion = PreferencesStore.getDeviceCache(address, "swVer"),
+                leftImage = PreferencesStore.getDeviceCache(address, "leftImg"),
+                rightImage = PreferencesStore.getDeviceCache(address, "rightImg"),
+                noiseControlMode = NoiseControlMode.entries.getOrNull(
+                    PreferencesStore.getDeviceCache(address, "ncMode")?.toIntOrNull() ?: -1
+                ) ?: NoiseControlMode.Off,
+                equalizerEnabled = PreferencesStore.getDeviceCache(address, "eqEnabled")?.toBoolean() ?: false,
+                equalizerMode = PreferencesStore.getDeviceCache(address, "eqMode")?.toIntOrNull() ?: 0,
+                sideToneEnabled = PreferencesStore.getDeviceCache(address, "sideTone")?.toBoolean() ?: false,
+                callPathControl = PreferencesStore.getDeviceCache(address, "callPath")?.toBoolean() ?: false,
+                soundBalance = PreferencesStore.getDeviceCache(address, "soundBalance")?.toIntOrNull() ?: 16,
+                noiseControlsOneEarbud = PreferencesStore.getDeviceCache(address, "oneEarbud")?.toBoolean() ?: false,
+                ambientOneEarbud = PreferencesStore.getDeviceCache(address, "ambientOneEarbud")?.toBoolean() ?: false,
+                ambientCustomEnabled = PreferencesStore.getDeviceCache(address, "ambCustEnabled")?.toBoolean() ?: false,
+                ambientCustomVolL = PreferencesStore.getDeviceCache(address, "ambCustVolL")?.toIntOrNull() ?: 0,
+                ambientCustomVolR = PreferencesStore.getDeviceCache(address, "ambCustVolR")?.toIntOrNull() ?: 0,
+                ambientCustomTone = PreferencesStore.getDeviceCache(address, "ambCustTone")?.toIntOrNull() ?: 0,
+                touchpadOptionL = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchL") },
+                touchpadOptionR = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchR") },
+                customActionL = CustomActionStore.load(address, true),
+                customActionR = CustomActionStore.load(address, false),
+                sideSingleTap = PreferencesStore.getDeviceCache(address, "tapOn")?.toBoolean() ?: true,
+                sideDoubleTap = PreferencesStore.getDeviceCache(address, "dtapOn")?.toBoolean() ?: true,
+                sideTripleTap = PreferencesStore.getDeviceCache(address, "ttapOn")?.toBoolean() ?: true,
+                sideTouchHold = PreferencesStore.getDeviceCache(address, "holdOn")?.toBoolean() ?: true,
+                sideDoubleTapForCallOn = PreferencesStore.getDeviceCache(address, "dtapCall")?.toBoolean() ?: true,
+                sideTouchHoldForCallOn = PreferencesStore.getDeviceCache(address, "holdCall")?.toBoolean() ?: true
+            )
+        }
+        return UiState()
+    }
+
+    // ---- protocol listeners (unregistered in onCleared) ----
+    // The SppMessageReceiver object lives for the whole process. Registering
+    // anonymous lambdas in init and never unregistering leaked every recreated
+    // ViewModel and made every incoming packet processed twice.
+    // Decoder callbacks arrive on the socket IO thread; all StateFlow
+    // read-modify-write goes through viewModelScope (main dispatcher) so it
+    // cannot race updateStatus() running on the same thread.
+    private val extendedStatusListener: (ExtendedStatusUpdateEvent) -> Unit = { updateStatus(it) }
+    private val statusListener: (StatusUpdateEvent) -> Unit = { updateStatus(it) }
+    private val getAllDataListener: (DebugGetAllDataDecoder) -> Unit = { data ->
+        viewModelScope.launch {
+            val hw = data.hardwareVersion
+            val sw = data.softwareVersion
+
+            _uiState.value = _uiState.value.copy(
+                leftTemp = data.leftThermistor,
+                rightTemp = data.rightThermistor,
+                hardwareVersion = hw ?: _uiState.value.hardwareVersion,
+                softwareVersion = sw ?: _uiState.value.softwareVersion
+            )
+
+            // Update cache
+            targetAddress()?.let { addr ->
+                PreferencesStore.setDeviceCaches(addr) { c ->
+                    if (hw != null) c["hwRev"] = hw
+                    if (sw != null) c["swVer"] = sw
+                }
+            }
+        }
+    }
+    private val serialNumberListener: (DebugSerialNumberDecoder) -> Unit = { data ->
+        viewModelScope.launch {
+            val sL = data.leftSerialNumber?.trim('\u0000', ' ')?.takeIf { s -> s.isNotEmpty() }
+            val sR = data.rightSerialNumber?.trim('\u0000', ' ')?.takeIf { s -> s.isNotEmpty() }
+
+            _uiState.value = _uiState.value.copy(
+                serialLeft = sL ?: _uiState.value.serialLeft,
+                serialRight = sR ?: _uiState.value.serialRight
+            )
+
+            // Update cache
+            targetAddress()?.let { addr ->
+                PreferencesStore.setDeviceCaches(addr) { c ->
+                    if (sL != null) c["serialL"] = sL
+                    if (sR != null) c["serialR"] = sR
+                }
+            }
+        }
+    }
+    private val buildStringListener: (String) -> Unit = { value ->
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(buildInfo = value)
+        }
+    }
+    private val findMyGearStoppedListener: () -> Unit = {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSearching = false)
+        }
+    }
+    private val muteUpdateListener: (MuteUpdateDecoder) -> Unit = { data ->
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLeftMuted = data.leftMuted, isRightMuted = data.rightMuted)
+        }
+    }
+    private val noiseControlUpdateListener: (NoiseControlUpdateDecoder) -> Unit = { data ->
+        viewModelScope.launch {
+            // Hardware changed mode, trust it directly
+            _uiState.value = _uiState.value.copy(noiseControlMode = data.mode)
+        }
+    }
+    private val ambientEnabledListener: (Boolean) -> Unit = { enabled ->
+        viewModelScope.launch {
+            val currentMode = _uiState.value.noiseControlMode
+            val newMode = if (enabled) {
+                NoiseControlMode.AmbientSound
+            } else if (currentMode == NoiseControlMode.AmbientSound) {
+                NoiseControlMode.Off
+            } else {
+                currentMode
+            }
+            _uiState.value = _uiState.value.copy(noiseControlMode = newMode)
+            val addr = targetAddress()
+            if (addr != null) {
+                PreferencesStore.setDeviceCache(addr, "ncMode", newMode.ordinal.toString())
+            }
+        }
+    }
+    private val ancEnabledListener: (Boolean) -> Unit = { enabled ->
+        viewModelScope.launch {
+            val currentMode = _uiState.value.noiseControlMode
+            val newMode = if (enabled) {
+                NoiseControlMode.NoiseReduction
+            } else if (currentMode == NoiseControlMode.NoiseReduction) {
+                NoiseControlMode.Off
+            } else {
+                currentMode
+            }
+            _uiState.value = _uiState.value.copy(noiseControlMode = newMode)
+            val addr = targetAddress()
+            if (addr != null) {
+                PreferencesStore.setDeviceCache(addr, "ncMode", newMode.ordinal.toString())
+            }
+        }
+    }
+    private val fitTestListener: (FitTestDecoder) -> Unit = { data ->
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                fitTestActive = false,
+                fitTestLeft = data.left,
+                fitTestRight = data.right
+            )
+        }
+    }
+
+    init {
+        // Register passive profile connection monitors
+        val filter = IntentFilter().apply {
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+        }
+        application.registerReceiver(bluetoothReceiver, filter)
+
+        // Initialize profile proxies
+        val adapter = (application.getSystemService(Context.BLUETOOTH_SERVICE) as AndroidBluetoothManager).adapter
+        adapter?.getProfileProxy(application, profileListener, BluetoothProfile.A2DP)
+        adapter?.getProfileProxy(application, profileListener, BluetoothProfile.HEADSET)
+
+        viewModelScope.launch {
+            BluetoothManager.events.collect { event ->
+                when (event) {
+                    is BluetoothManager.Event.Connecting -> {
+                        _uiState.value = _uiState.value.copy(connecting = true, error = null)
+                    }
+                    is BluetoothManager.Event.Connected -> {
+                        _uiState.value = _uiState.value.copy(connected = true, connecting = false, error = null)
+                        
+                        // Wait for device to be ready
+                        delay(1000)
+                        
+                        // Request initial status and debug info immediately
+                        send(SppMessage(MsgId.EXTENDED_STATUS_UPDATED, model = _uiState.value.model))
+                        send(SppMessage(MsgId.DEBUG_GET_ALL_DATA, model = _uiState.value.model))
+                        send(SppMessage(MsgId.DEBUG_SERIAL_NUMBER, model = _uiState.value.model))
+
+                        refreshJob?.cancel()
+                        startStatusRefresh()
+                    }
+                    is BluetoothManager.Event.Disconnected -> {
+                        currentAddress = null
+                        _uiState.value = _uiState.value.copy(
+                            connected = false,
+                            connecting = false,
+                            batteryL = null,
+                            batteryR = null,
+                            batteryCase = null,
+                            placementL = PlacementState.Disconnected,
+                            placementR = PlacementState.Disconnected,
+                            // Interaction state must not outlive the link: stale
+                            // rows showed wrong UI until the next ESP packet.
+                            isSearching = false,
+                            isLeftMuted = false,
+                            isRightMuted = false,
+                            fitTestActive = false
+                        )
+                    }
+                    is BluetoothManager.Event.Error -> {
+                        _uiState.value = _uiState.value.copy(connecting = false, connected = false, error = event.message)
+                    }
+                }
+            }
+        }
+
+        SppMessageReceiver.addExtendedStatusUpdateListener(extendedStatusListener)
+        SppMessageReceiver.addStatusUpdateListener(statusListener)
+        SppMessageReceiver.addGetAllDataListener(getAllDataListener)
+        SppMessageReceiver.addSerialNumberListener(serialNumberListener)
+        SppMessageReceiver.addBuildStringListener(buildStringListener)
+        SppMessageReceiver.addFindMyGearStoppedListener(findMyGearStoppedListener)
+        SppMessageReceiver.addMuteUpdateListener(muteUpdateListener)
+        SppMessageReceiver.addNoiseControlUpdateListener(noiseControlUpdateListener)
+        SppMessageReceiver.addAmbientEnabledUpdateListener(ambientEnabledListener)
+        SppMessageReceiver.addAncEnabledUpdateListener(ancEnabledListener)
+        SppMessageReceiver.addFitTestListener(fitTestListener)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        with(SppMessageReceiver) {
+            removeExtendedStatusUpdateListener(extendedStatusListener)
+            removeStatusUpdateListener(statusListener)
+            removeGetAllDataListener(getAllDataListener)
+            removeSerialNumberListener(serialNumberListener)
+            removeBuildStringListener(buildStringListener)
+            removeFindMyGearStoppedListener(findMyGearStoppedListener)
+            removeMuteUpdateListener(muteUpdateListener)
+            removeNoiseControlUpdateListener(noiseControlUpdateListener)
+            removeAmbientEnabledUpdateListener(ambientEnabledListener)
+            removeAncEnabledUpdateListener(ancEnabledListener)
+            removeFitTestListener(fitTestListener)
+        }
+        refreshJob?.cancel()
+        getApplication<Application>().unregisterReceiver(bluetoothReceiver)
+        val adapter = (getApplication<Application>().getSystemService(Context.BLUETOOTH_SERVICE) as AndroidBluetoothManager).adapter
+        a2dpProxy?.let { adapter?.closeProfileProxy(BluetoothProfile.A2DP, it) }
+        headsetProxy?.let { adapter?.closeProfileProxy(BluetoothProfile.HEADSET, it) }
+    }
+
+    private fun updateStatus(event: StatusUpdateEvent) {
+        viewModelScope.launch {
+            val detectedModel = DeviceId.from(event.earType).let { DeviceId.associatedModel(it) } ?: event.targetModel
+            val iconKey = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(detectedModel)?.iconResourceKey ?: "pro"
+            
+            fun getFallback(side: Int): String {
+                return if (iconKey.startsWith("buds")) "${iconKey}_$side" else if (side == 0) "left_$iconKey" else "right_$iconKey"
+            }
+
+            val battL = if (event.placementL != PlacementState.Disconnected) event.batteryL else null
+            val battR = if (event.placementR != PlacementState.Disconnected) event.batteryR else null
+            val caseBatt = if (event.batteryCase in 0..100) event.batteryCase else null
+            
+            val leftImg = DeviceId.from(event.earType).toResourceName(0) ?: getFallback(0)
+            val rightImg = DeviceId.from(event.earType).toResourceName(1) ?: getFallback(1)
+
+            val newState = _uiState.value.copy(
+                connected = true,
+                model = detectedModel,
+                batteryL = battL,
+                batteryR = battR,
+                batteryCase = caseBatt,
+                placementL = event.placementL,
+                placementR = event.placementR,
+                isLeftCharging = event.isLeftCharging,
+                isRightCharging = event.isRightCharging,
+                isCaseCharging = event.isCaseCharging,
+                leftImage = leftImg,
+                rightImage = rightImg,
+                noiseControlMode = event.noiseControlMode ?: _uiState.value.noiseControlMode
+            )
+            
+            targetAddress()?.let { addr ->
+                PreferencesStore.setDeviceCaches(addr) {
+                    it["leftImg"] = leftImg
+                    it["rightImg"] = rightImg
+                }
+            }
+
+            _uiState.value = newState
+            recordHistory(event)
+        }
+    }
+
+    private fun updateStatus(event: ExtendedStatusUpdateEvent) {
+        viewModelScope.launch {
+            val detectedModel = DeviceId.from(event.earType).let { DeviceId.associatedModel(it) } ?: event.targetModel
+            val iconKey = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(detectedModel)?.iconResourceKey ?: "pro"
+
+            fun getFallback(side: Int): String {
+                return if (iconKey.startsWith("buds")) "${iconKey}_$side" else if (side == 0) "left_$iconKey" else "right_$iconKey"
+            }
+
+            val battL = if (event.placementL != PlacementState.Disconnected) event.batteryL else null
+            val battR = if (event.placementR != PlacementState.Disconnected) event.batteryR else null
+            val caseBatt = if (event.batteryCase in 0..100) event.batteryCase else null
+
+            val leftImg = DeviceId.from(event.deviceColorL).toResourceName(0) 
+                ?: DeviceId.from(event.earType).toResourceName(0)
+                ?: getFallback(0)
+            val rightImg = DeviceId.from(event.deviceColorR).toResourceName(1)
+                ?: DeviceId.from(event.earType).toResourceName(1)
+                ?: getFallback(1)
+
+            val newState = _uiState.value.copy(
+                connected = true,
+                model = detectedModel,
+                batteryL = battL,
+                batteryR = battR,
+                batteryCase = caseBatt,
+                placementL = event.placementL,
+                placementR = event.placementR,
+                isLeftCharging = event.isLeftCharging,
+                isRightCharging = event.isRightCharging,
+                isCaseCharging = event.isCaseCharging,
+                noiseControlMode = event.noiseControlMode,
+                noiseControlTouchOff = event.noiseControlTouchOff,
+                noiseControlTouchAnc = event.noiseControlTouchAnc,
+                noiseControlTouchAmbient = event.noiseControlTouchAmbient,
+                noiseControlTouchAdaptive = event.noiseControlTouchAdaptive,
+                noiseControlTouchLeftOff = event.noiseControlTouchLeftOff,
+                noiseControlTouchLeftAnc = event.noiseControlTouchLeftAnc,
+                noiseControlTouchLeftAmbient = event.noiseControlTouchLeftAmbient,
+                noiseControlTouchLeftAdaptive = event.noiseControlTouchLeftAdaptive,
+                equalizerEnabled = event.equalizerEnabled,
+                equalizerMode = event.equalizerMode,
+                touchpadLocked = event.touchpadLock,
+                sideSingleTap = event.singleTapOn,
+                sideDoubleTap = event.doubleTapOn,
+                sideTripleTap = event.tripleTapOn,
+                sideTouchHold = event.touchHoldOn,
+                sideDoubleTapForCallOn = event.doubleTapForCallOn,
+                sideTouchHoldForCallOn = event.touchHoldOnForCallOn,
+                touchpadOptionL = event.touchpadOptionL,
+                touchpadOptionR = event.touchpadOptionR,
+                deviceColor = event.deviceColor,
+                sideToneEnabled = event.sideToneEnabled,
+                callPathControl = event.callPathControl,
+                seamlessConnection = event.seamlessConnectionEnabled,
+                soundBalance = event.hearingEnhancements,
+                noiseControlsOneEarbud = event.noiseControlsWithOneEarbud,
+                ambientCustomEnabled = event.ambientCustomVolumeOn,
+                ambientCustomVolL = event.ambientCustomVolumeLeft,
+                ambientCustomVolR = event.ambientCustomVolumeRight,
+                ambientCustomTone = event.ambientCustomSoundTone,
+                leftImage = leftImg,
+                rightImage = rightImg,
+            )
+            
+            // Sync cache with real data. One edit() for the whole batch: this ran
+            // on every status packet and previously issued 18 separate writes.
+            targetAddress()?.let { addr ->
+                val candidate = linkedMapOf<String, String?>()
+                candidate["leftImg"] = newState.leftImage
+                candidate["rightImg"] = newState.rightImage
+                candidate["ncMode"] = event.noiseControlMode.ordinal.toString()
+                candidate["eqEnabled"] = event.equalizerEnabled.toString()
+                    candidate["eqMode"] = event.equalizerMode.toString()
+                    candidate["sideTone"] = event.sideToneEnabled.toString()
+                    candidate["callPath"] = event.callPathControl.toString()
+                    candidate["soundBalance"] = event.hearingEnhancements.toString()
+                    candidate["oneEarbud"] = event.noiseControlsWithOneEarbud.toString()
+                    candidate["ambCustEnabled"] = event.ambientCustomVolumeOn.toString()
+                    candidate["ambCustVolL"] = event.ambientCustomVolumeLeft.toString()
+                    candidate["ambCustVolR"] = event.ambientCustomVolumeRight.toString()
+                    candidate["ambCustTone"] = event.ambientCustomSoundTone.toString()
+                    event.touchpadOptionL?.let { candidate["touchL"] = it.name }
+                    event.touchpadOptionR?.let { candidate["touchR"] = it.name }
+                    candidate["tapOn"] = event.singleTapOn.toString()
+                    candidate["dtapOn"] = event.doubleTapOn.toString()
+                    candidate["ttapOn"] = event.tripleTapOn.toString()
+                    candidate["holdOn"] = event.touchHoldOn.toString()
+                    candidate["dtapCall"] = event.doubleTapForCallOn.toString()
+                    candidate["holdCall"] = event.touchHoldOnForCallOn.toString()
+
+                if (lastCacheSnapshot != candidate || lastCacheAddress != addr) {
+                    lastCacheSnapshot = candidate
+                    lastCacheAddress = addr
+                    PreferencesStore.setDeviceCaches(addr) { c -> c.putAll(candidate) }
+                }
+            }
+            _uiState.value = newState
+            recordHistory(event)
+        }
+    }
+
+    /**
+     * Persists a history row, but only when something actually changed.
+     *
+     * Status packets arrive every few seconds and were all written verbatim,
+     * producing near-duplicate rows indefinitely.
+     */
+    private fun recordHistory(event: StatusUpdateEvent) = viewModelScope.launch {
+        val snapshot = HistoryRecord(
+            placementL = event.placementL.v,
+            placementR = event.placementR.v,
+            batteryL = event.batteryL,
+            batteryR = event.batteryR,
+            batteryCase = event.batteryCase,
+            isChargingL = event.isLeftCharging,
+            isChargingR = event.isRightCharging,
+            isChargingCase = event.isCaseCharging,
+            hostDevice = event.mainConnection.v,
+            noiseControlMode = event.noiseControlMode?.v
+        )
+        persistHistory(snapshot)
+    }
+
+    private fun recordHistory(event: ExtendedStatusUpdateEvent) = viewModelScope.launch {
+        val snapshot = HistoryRecord(
+            placementL = event.placementL.v,
+            placementR = event.placementR.v,
+            batteryL = event.batteryL,
+            batteryR = event.batteryR,
+            batteryCase = event.batteryCase,
+            isChargingL = event.isLeftCharging,
+            isChargingR = event.isRightCharging,
+            isChargingCase = event.isCaseCharging,
+            hostDevice = event.mainConnection.v,
+            noiseControlMode = event.noiseControlMode.v
+        )
+        persistHistory(snapshot)
+    }
+
+    /**
+     * The compare-and-insert must be atomic: a StatusUpdateEvent and an
+     * ExtendedStatusUpdateEvent can arrive back-to-back and both pass the
+     * "differs from latest" check before either inserts.
+     */
+    private suspend fun persistHistory(snapshot: HistoryRecord) {
+        historyMutex.withLock {
+            if (!shouldRecordHistory(snapshot)) return@withLock
+            historyDao.insert(snapshot)
+            historyInsertsSinceTrim++
+            if (historyInsertsSinceTrim >= 32) {
+                historyInsertsSinceTrim = 0
+                trimHistory()
+            }
+        }
+    }
+
+    private suspend fun trimHistory() {
+        historyDao.trimTo(HISTORY_ROW_LIMIT)
+    }
+
+    /** True when [candidate] differs from the most recent stored row. */
+    private suspend fun shouldRecordHistory(candidate: HistoryRecord): Boolean {
+        val latest = historyDao.getLatest() ?: return true
+        return latest.placementL != candidate.placementL ||
+            latest.placementR != candidate.placementR ||
+            latest.batteryL != candidate.batteryL ||
+            latest.batteryR != candidate.batteryR ||
+            latest.batteryCase != candidate.batteryCase ||
+            latest.isChargingL != candidate.isChargingL ||
+            latest.isChargingR != candidate.isChargingR ||
+            latest.isChargingCase != candidate.isChargingCase ||
+            latest.hostDevice != candidate.hostDevice ||
+            latest.noiseControlMode != candidate.noiseControlMode
+    }
+
+    fun connectToDevice(address: String, model: Models, name: String?) {
+        currentAddress = address
+        val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(model)
+        BluetoothManager.connect(address, spec?.serviceUuid ?: Uuids.SPP_STANDARD, model)
+        
+        // Update cache with the name provided during connection (likely from Bluetooth name)
+        if (name != null) {
+            PreferencesStore.setDeviceCache(address, "name", name)
+        }
+
+        // Load cached device info
+        _uiState.value = _uiState.value.copy(
+            model = model, 
+            deviceName = name ?: PreferencesStore.getDeviceCache(address, "name"),
+            serialLeft = PreferencesStore.getDeviceCache(address, "serialL"),
+            serialRight = PreferencesStore.getDeviceCache(address, "serialR"),
+            hardwareVersion = PreferencesStore.getDeviceCache(address, "hwRev"),
+            softwareVersion = PreferencesStore.getDeviceCache(address, "swVer"),
+            leftImage = PreferencesStore.getDeviceCache(address, "leftImg"),
+            rightImage = PreferencesStore.getDeviceCache(address, "rightImg"),
+            noiseControlMode = NoiseControlMode.entries.getOrNull(
+                PreferencesStore.getDeviceCache(address, "ncMode")?.toIntOrNull() ?: -1
+            ) ?: NoiseControlMode.Off,
+            equalizerEnabled = PreferencesStore.getDeviceCache(address, "eqEnabled")?.toBoolean() ?: false,
+            equalizerMode = PreferencesStore.getDeviceCache(address, "eqMode")?.toIntOrNull() ?: 0,
+            sideToneEnabled = PreferencesStore.getDeviceCache(address, "sideTone")?.toBoolean() ?: false,
+            callPathControl = PreferencesStore.getDeviceCache(address, "callPath")?.toBoolean() ?: false,
+            soundBalance = PreferencesStore.getDeviceCache(address, "soundBalance")?.toIntOrNull() ?: 16,
+            noiseControlsOneEarbud = PreferencesStore.getDeviceCache(address, "oneEarbud")?.toBoolean() ?: false,
+            ambientOneEarbud = PreferencesStore.getDeviceCache(address, "ambientOneEarbud")?.toBoolean() ?: false,
+            ambientCustomEnabled = PreferencesStore.getDeviceCache(address, "ambCustEnabled")?.toBoolean() ?: false,
+            ambientCustomVolL = PreferencesStore.getDeviceCache(address, "ambCustVolL")?.toIntOrNull() ?: 0,
+            ambientCustomVolR = PreferencesStore.getDeviceCache(address, "ambCustVolR")?.toIntOrNull() ?: 0,
+            ambientCustomTone = PreferencesStore.getDeviceCache(address, "ambCustTone")?.toIntOrNull() ?: 0,
+            touchpadOptionL = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchL") },
+            touchpadOptionR = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchR") },
+            customActionL = CustomActionStore.load(address, true),
+            customActionR = CustomActionStore.load(address, false),
+            sideSingleTap = PreferencesStore.getDeviceCache(address, "tapOn")?.toBoolean() ?: true,
+            sideDoubleTap = PreferencesStore.getDeviceCache(address, "dtapOn")?.toBoolean() ?: true,
+            sideTripleTap = PreferencesStore.getDeviceCache(address, "ttapOn")?.toBoolean() ?: true,
+            sideTouchHold = PreferencesStore.getDeviceCache(address, "holdOn")?.toBoolean() ?: true,
+            sideDoubleTapForCallOn = PreferencesStore.getDeviceCache(address, "dtapCall")?.toBoolean() ?: true,
+            sideTouchHoldForCallOn = PreferencesStore.getDeviceCache(address, "holdCall")?.toBoolean() ?: true
+        )
+    }
+
+    fun disconnect() {
+        BluetoothManager.disconnect()
+    }
+
+    fun send(message: SppMessage): Boolean {
+        return BluetoothManager.isConnected && BluetoothManager.send(message.encode())
+    }
+
+    fun setNoiseControlMode(mode: NoiseControlMode) {
+        // Main 3-button toggle: NOISE_CONTROLS (0x78), payload is the NoiseControlMode value
+        send(SppMessage(MsgId.NOISE_CONTROLS, payload = byteArrayOf(mode.v.toByte()), model = _uiState.value.model))
+        _uiState.value = _uiState.value.copy(noiseControlMode = mode)
+        val addr = targetAddress()
+        if (addr != null) {
+            PreferencesStore.setDeviceCache(addr, "ncMode", mode.ordinal.toString())
+        }
+    }
+
+    fun setEqualizer(enabled: Boolean, preset: Int) {
+        val encoder = SetEqualizerEncoder()
+        encoder.targetModel = _uiState.value.model
+        encoder.isEnabled = enabled
+        encoder.preset = preset
+        send(encoder.encode())
+        _uiState.value = _uiState.value.copy(equalizerEnabled = enabled, equalizerMode = preset)
+        val addr = targetAddress()
+        if (addr != null) {
+            PreferencesStore.setDeviceCache(addr, "eqEnabled", enabled.toString())
+            PreferencesStore.setDeviceCache(addr, "eqMode", preset.toString())
+        }
+    }
+
+    fun setTouchpadLocked(locked: Boolean) {
+        val encoder = LockTouchpadEncoder()
+        encoder.targetModel = _uiState.value.model
+        encoder.lockAll = locked
+        // Restore individual states from state
+        encoder.tapOn = _uiState.value.sideSingleTap
+        encoder.doubleTapOn = _uiState.value.sideDoubleTap
+        encoder.tripleTapOn = _uiState.value.sideTripleTap
+        encoder.holdTapOn = _uiState.value.sideTouchHold
+        encoder.doubleTapCallOn = _uiState.value.sideDoubleTapForCallOn
+        encoder.holdTapCallOn = _uiState.value.sideTouchHoldForCallOn
+        
+        send(encoder.encode())
+        _uiState.value = _uiState.value.copy(touchpadLocked = locked)
+    }
+
+    fun setTouchAction(
+        tap: Boolean = _uiState.value.sideSingleTap,
+        double: Boolean = _uiState.value.sideDoubleTap,
+        triple: Boolean = _uiState.value.sideTripleTap,
+        hold: Boolean = _uiState.value.sideTouchHold,
+        doubleCall: Boolean = _uiState.value.sideDoubleTapForCallOn,
+        holdCall: Boolean = _uiState.value.sideTouchHoldForCallOn
+    ) {
+        val encoder = LockTouchpadEncoder()
+        encoder.targetModel = _uiState.value.model
+        encoder.lockAll = _uiState.value.touchpadLocked
+        encoder.tapOn = tap
+        encoder.doubleTapOn = double
+        encoder.tripleTapOn = triple
+        encoder.holdTapOn = hold
+        encoder.doubleTapCallOn = doubleCall
+        encoder.holdTapCallOn = holdCall
+        
+        send(encoder.encode())
+        _uiState.value = _uiState.value.copy(
+            sideSingleTap = tap,
+            sideDoubleTap = double,
+            sideTripleTap = triple,
+            sideTouchHold = hold,
+            sideDoubleTapForCallOn = doubleCall,
+            sideTouchHoldForCallOn = holdCall
+        )
+        
+        targetAddress()?.let { addr ->
+            PreferencesStore.setDeviceCaches(addr) {
+                it["tapOn"] = tap.toString()
+                it["dtapOn"] = double.toString()
+                it["ttapOn"] = triple.toString()
+                it["holdOn"] = hold.toString()
+                it["dtapCall"] = doubleCall.toString()
+                it["holdCall"] = holdCall.toString()
+            }
+        }
+    }
+
+    fun setSidetoneEnabled(enabled: Boolean) {
+        send(SppMessage(MsgId.SET_SIDETONE, payload = byteArrayOf(if (enabled) 1 else 0), model = _uiState.value.model))
+        _uiState.value = _uiState.value.copy(sideToneEnabled = enabled)
+        targetAddress()?.let { PreferencesStore.setDeviceCache(it, "sideTone", enabled.toString()) }
+    }
+
+    fun setCallPathControl(enabled: Boolean) {
+        // Boolean value has to be inverted: 0 for enabled, 1 for disabled
+        send(SppMessage(MsgId.SET_CALL_PATH_CONTROL, payload = byteArrayOf(if (enabled) 0 else 1), model = _uiState.value.model))
+        _uiState.value = _uiState.value.copy(callPathControl = enabled)
+        targetAddress()?.let { PreferencesStore.setDeviceCache(it, "callPath", enabled.toString()) }
+    }
+
+    fun setSeamlessConnection(enabled: Boolean) {
+        // Boolean value has to be inverted: 0 for enabled, 1 for disabled
+        send(SppMessage(MsgId.SET_SEAMLESS_CONNECTION, payload = byteArrayOf(if (enabled) 0 else 1), model = _uiState.value.model))
+        _uiState.value = _uiState.value.copy(seamlessConnection = enabled)
+    }
+
+    fun setAudioEnabled(enabled: Boolean) {
+        setProfileConnection(BluetoothProfile.A2DP, enabled)
+    }
+
+    fun setCallsEnabled(enabled: Boolean) {
+        setProfileConnection(BluetoothProfile.HEADSET, enabled)
+    }
+
+    private fun setProfileConnection(profile: Int, connected: Boolean) {
+        val proxy = when (profile) {
+            BluetoothProfile.A2DP -> a2dpProxy
+            BluetoothProfile.HEADSET -> headsetProxy
+            else -> null
+        }
+        val address = targetAddress()
+        val adapter = (getApplication<Application>().getSystemService(Context.BLUETOOTH_SERVICE) as AndroidBluetoothManager).adapter
+        val device = if (address != null) adapter?.getRemoteDevice(address) else null
+
+        if (proxy != null && device != null) {
+            try {
+                val methodName = if (connected) "connect" else "disconnect"
+                val method = proxy.javaClass.getMethod(methodName, BluetoothDevice::class.java)
+                method.isAccessible = true
+                method.invoke(proxy, device)
+            } catch (e: Exception) {
+                Log.e("DeviceViewModel", "Failed to ${if (connected) "connect" else "disconnect"} profile $profile: ${e.message}")
+            }
+        }
+    }
+
+    fun resetDevice() {
+        send(SppMessage(MsgId.RESET, model = _uiState.value.model))
+    }
+
+    fun setSoundBalance(balance: Int) {
+        send(SppMessage(MsgId.SET_HEARING_ENHANCEMENTS, payload = byteArrayOf(balance.toByte()), model = _uiState.value.model))
+        _uiState.value = _uiState.value.copy(soundBalance = balance)
+        targetAddress()?.let { PreferencesStore.setDeviceCache(it, "soundBalance", balance.toString()) }
+    }
+
+    fun setNoiseControlsOneEarbud(enabled: Boolean) {
+        send(SppMessage(MsgId.SET_ANC_WITH_ONE_EARBUD, payload = byteArrayOf(if (enabled) 1 else 0), model = _uiState.value.model))
+        _uiState.value = _uiState.value.copy(noiseControlsOneEarbud = enabled)
+        targetAddress()?.let { PreferencesStore.setDeviceCache(it, "oneEarbud", enabled.toString()) }
+    }
+
+    fun setAmbientOneEarbud(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(ambientOneEarbud = enabled)
+        targetAddress()?.let { PreferencesStore.setDeviceCache(it, "ambientOneEarbud", enabled.toString()) }
+    }
+
+    fun setAmbientCustom(enabled: Boolean, volL: Int, volR: Int, tone: Int) {
+        val encoder = com.galaxybuds.client.protocol.encoders.CustomizeAmbientEncoder()
+        encoder.targetModel = _uiState.value.model
+        encoder.isEnabled = enabled
+        encoder.ambientVolumeLeft = volL.toByte()
+        encoder.ambientVolumeRight = volR.toByte()
+        encoder.ambientTone = tone.toByte()
+        send(encoder.encode())
+        _uiState.value = _uiState.value.copy(
+            ambientCustomEnabled = enabled,
+            ambientCustomVolL = volL,
+            ambientCustomVolR = volR,
+            ambientCustomTone = tone
+        )
+        targetAddress()?.let { addr ->
+            PreferencesStore.setDeviceCaches(addr) {
+                it["ambCustEnabled"] = enabled.toString()
+                it["ambCustVolL"] = volL.toString()
+                it["ambCustVolR"] = volR.toString()
+                it["ambCustTone"] = tone.toString()
+            }
+        }
+    }
+
+    fun setTouchOption(isLeft: Boolean, option: TouchOption) {
+        val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(_uiState.value.model)
+        val touchMap = spec?.touchMap ?: com.galaxybuds.client.device.StandardTouchMap
+
+        // The SET_TOUCHPAD_OPTION payload always carries both sides, so the
+        // byte of the *unchanged* bud must be known too. The previous fallbacks
+        // (NoiseControl/Volume) are kept for when that side's state is not yet
+        // cached, but TouchMap used to substitute byte 0 for options the
+        // connected model has no mapping for — which silently reprogrammed the
+        // other bud (e.g. "Voice assistant" on the original Buds). Refuse to
+        // send instead.
+        val byteL = touchMap.toByte(if (isLeft) option else _uiState.value.touchpadOptionL ?: TouchOption.NoiseControl) ?: return
+        val byteR = touchMap.toByte(if (!isLeft) option else _uiState.value.touchpadOptionR ?: TouchOption.Volume) ?: return
+
+        send(SppMessage(MsgId.SET_TOUCHPAD_OPTION, payload = byteArrayOf(byteL.toByte(), byteR.toByte()), model = _uiState.value.model))
+        
+        _uiState.value = if (isLeft) {
+            _uiState.value.copy(touchpadOptionL = option)
+        } else {
+            _uiState.value.copy(touchpadOptionR = option)
+        }
+        
+        targetAddress()?.let { 
+            PreferencesStore.setDeviceCache(it, if (isLeft) "touchL" else "touchR", option.name)
+        }
+    }
+
+    /**
+     * Stores (or clears) the custom action bound to one bud's touch-and-hold and
+     * makes sure the corresponding earbud slot is programmed to the "other"
+     * option, which makes the firmware report long-presses via message 147.
+     */
+    fun setCustomAction(isLeft: Boolean, action: CustomAction?) {
+        _uiState.value = if (isLeft) {
+            _uiState.value.copy(customActionL = action)
+        } else {
+            _uiState.value.copy(customActionR = action)
+        }
+        targetAddress()?.let { CustomActionStore.save(it, isLeft, action) }
+
+        if (action != null) {
+            val slot = if (isLeft) TouchOption.OtherL else TouchOption.OtherR
+            val selected = if (isLeft) _uiState.value.touchpadOptionL else _uiState.value.touchpadOptionR
+            if (selected != slot) setTouchOption(isLeft, slot)
+        }
+    }
+
+    fun setNoiseControlCycle(isLeft: Boolean, mode: NoiseControlCycleMode) {
+        val encoder = com.galaxybuds.client.protocol.encoders.TouchAndHoldNoiseControls()
+        encoder.targetModel = _uiState.value.model
+        
+        // Determine current cycle modes for both sides
+        fun getCycleMode(anc: Boolean, amb: Boolean, off: Boolean): NoiseControlCycleMode {
+            return when {
+                anc && off && !amb -> NoiseControlCycleMode.AncOff
+                amb && off && !anc -> NoiseControlCycleMode.AmbOff
+                anc && amb && !off -> NoiseControlCycleMode.AncAmb
+                else -> NoiseControlCycleMode.AncAmb // Default
+            }
+        }
+        
+        val currentL = getCycleMode(
+            _uiState.value.noiseControlTouchLeftAnc, 
+            _uiState.value.noiseControlTouchLeftAmbient, 
+            _uiState.value.noiseControlTouchLeftOff
+        )
+        val currentR = getCycleMode(
+            _uiState.value.noiseControlTouchAnc, 
+            _uiState.value.noiseControlTouchAmbient, 
+            _uiState.value.noiseControlTouchOff
+        )
+        
+        encoder.cycleMode = if (isLeft) mode else currentL
+        encoder.cycleModeRight = if (!isLeft) mode else currentR
+        
+        send(encoder.encode())
+        
+        // Optimistically update UI booleans based on the selected enum
+        fun updateBooleans(m: NoiseControlCycleMode, isL: Boolean) {
+            val anc = m == NoiseControlCycleMode.AncAmb || m == NoiseControlCycleMode.AncOff
+            val amb = m == NoiseControlCycleMode.AncAmb || m == NoiseControlCycleMode.AmbOff
+            val off = m == NoiseControlCycleMode.AncOff || m == NoiseControlCycleMode.AmbOff
+            
+            _uiState.value = if (isL) {
+                _uiState.value.copy(
+                    noiseControlTouchLeftAnc = anc,
+                    noiseControlTouchLeftAmbient = amb,
+                    noiseControlTouchLeftOff = off
+                )
+            } else {
+                _uiState.value.copy(
+                    noiseControlTouchAnc = anc,
+                    noiseControlTouchAmbient = amb,
+                    noiseControlTouchOff = off
+                )
+            }
+        }
+        
+        updateBooleans(mode, isLeft)
+    }
+
+    fun setSearching(active: Boolean) {
+        val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(_uiState.value.model)
+        val msgId = if (active) {
+            if (spec?.supports(Features.FmgRingWhileWearing) == true)
+                MsgId.FIND_MY_EARBUDS_ON_WEARING_START
+            else
+                MsgId.FIND_MY_EARBUDS_START
+        } else {
+            MsgId.FIND_MY_EARBUDS_STOP
+        }
+        send(SppMessage(msgId, model = _uiState.value.model))
+        _uiState.value = _uiState.value.copy(isSearching = active)
+    }
+
+    fun setMuted(left: Boolean, right: Boolean) {
+        val encoder = FmgMuteEarbudEncoder()
+        encoder.targetModel = _uiState.value.model
+        encoder.isLeftMuted = left
+        encoder.isRightMuted = right
+        send(encoder.encode())
+        _uiState.value = _uiState.value.copy(isLeftMuted = left, isRightMuted = right)
+    }
+
+    fun setFitTestActive(active: Boolean) {
+        if (active) {
+            _uiState.value = _uiState.value.copy(fitTestLeft = null, fitTestRight = null)
+        }
+        send(SppMessage(MsgId.CHECK_THE_FIT_OF_EARBUDS, payload = byteArrayOf(if (active) 1 else 0), model = _uiState.value.model))
+        _uiState.value = _uiState.value.copy(fitTestActive = active)
+    }
+
+    fun refreshAboutData() {
+        send(SppMessage(MsgId.DEBUG_GET_ALL_DATA, model = _uiState.value.model))
+        send(SppMessage(MsgId.DEBUG_SERIAL_NUMBER, model = _uiState.value.model))
+    }
+}

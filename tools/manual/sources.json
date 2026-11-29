@@ -1,0 +1,253 @@
+{
+  "Buds": {
+    "en": {
+      "sku": "SM-R170NZKAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R170NZKAXAC/",
+      "file": "R170_UG_CA_ENG_D3.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R170&CttFileID=7259163&CDCttType=UM&VPath=UM%2F201903%2F20190326220332756%2FR170_UG_CA_ENG_D3.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R170NZKAZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R170NZKAZTO/",
+      "file": "SM-R170_UG_BR_Rev.1.1.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R170&CttFileID=7290970&CDCttType=UM&VPath=UM%2F201904%2F20190424050950713%2FSM-R170_UG_BR_Rev.1.1.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "BudsPlus": {
+    "en": {
+      "sku": "SM-R175NZKAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R175NZKAXAC/",
+      "file": "R175_UG_CA_ENG_D2.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R175&CttFileID=7626592&CDCttType=UM&VPath=UM%2F202003%2F20200306091703477%2FR175_UG_CA_ENG_D2.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R175NZKAZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R175NZKAZTO/",
+      "file": "SM-R175_UG_BR_Rev.1.1.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R175&CttFileID=7799613&CDCttType=UM&VPath=UM%2F202008%2F20200826055609362%2FSM-R175_UG_BR_Rev.1.1.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "BudsLive": {
+    "en": {
+      "sku": "SM-R180NZKAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R180NZKAXAC/",
+      "file": "R180_UG_CA_ENG_D7.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R180&CttFileID=7798467&CDCttType=UM&VPath=UM%2F202008%2F20200825134734041%2FR180_UG_CA_ENG_D7.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R180NZKAZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R180NZKAZTO/",
+      "file": "SM-R180_UG_BR_Rev.1.1.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R180&CttFileID=7860897&CDCttType=UM&VPath=UM%2F202010%2F20201023210100699%2FSM-R180_UG_BR_Rev.1.1.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "BudsPro": {
+    "en": {
+      "sku": "SM-R190NZKAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R190NZKAXAC/",
+      "file": "R190_UG_CA_ENG_D5.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R190&CttFileID=8186843&CDCttType=UM&VPath=UM%2F202106%2F20210617132354346%2FR190_UG_CA_ENG_D5.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R190NZKPZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R190NZKPZTO/#downloads",
+      "file": "SM-R190_UG_BR_Rev.1.1.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R190&CttFileID=7998969&CDCttType=UM&VPath=UM%2F202103%2F20210311233829242%2FSM-R190_UG_BR_Rev.1.1.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "Buds2": {
+    "en": {
+      "sku": "SM-R177NZKAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R177NZKAXAC/",
+      "file": "R177_UG_CA_ENG_D8.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R177&CttFileID=8293485&CDCttType=UM&VPath=UM%2F202108%2F20210827134248992%2FR177_UG_CA_ENG_D8.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R177NZKPZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R177NZKPZTO/#downloads",
+      "file": "SM-R177_Emb_BR_Rev.1.1.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R177&CttFileID=8337227&CDCttType=UM&VPath=UM%2F202110%2F20211020004445210%2FSM-R177_Emb_BR_Rev.1.1.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "BudsCore": {
+    "pt": {
+      "sku": "SM-R410NZKAZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R410NZKAZTO/",
+      "file": "SM-R410_Emb_BR_Rev.1.0.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R410&CttFileID=11209835&CDCttType=UM&VPath=UM%2F202512%2F20251217012238329%2FSM-R410_Emb_BR_Rev.1.0.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "Buds2Pro": {
+    "en": {
+      "sku": "SM-R510NZWAMEA",
+      "page": "https://www.samsung.com/ae/support/model/SM-R510NZWAMEA/",
+      "file": "SM-R510_UM_EU_Eng_Rev.1.0_220915.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_AE&OriginYN=N&ModelType=N&ModelName=SM-R510&CttFileID=8768900&CDCttType=UM&VPath=UM%2F202209%2F20220915160109332%2FSM-R510_UM_EU_Eng_Rev.1.0_220915.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R510NZAPZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R510NZAPZTO/#downloads",
+      "file": "SM-R510_Emb_BR_Rev.1.0.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R510&CttFileID=8779143&CDCttType=UM&VPath=UM%2F202209%2F20220926233837075%2FSM-R510_Emb_BR_Rev.1.0.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "BudsFe": {
+    "en": {
+      "sku": "SM-R400NZWAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R400NZWAXAC/",
+      "file": "R400N_UG_CA_ENG_D5.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R400N&CttFileID=9435815&CDCttType=UM&VPath=UM%2F202312%2F20231222084004695%2FR400N_UG_CA_ENG_D5.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R400NZAPZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R400NZAPZTO/#downloads",
+      "file": "SM-R400N_Emb_BR_Rev.1.0.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R400N&CttFileID=9327621&CDCttType=UM&VPath=UM%2F202310%2F20231008044902322%2FSM-R400N_Emb_BR_Rev.1.0.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "Buds3": {
+    "en": {
+      "sku": "SM-R530NZWAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R530NZWAXAC/",
+      "file": "R530_R630_UG_CA_ENG_D4.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R530&CttFileID=9930264&CDCttType=UM&VPath=UM%2F202410%2F20241031153230962%2FR530_R630_UG_CA_ENG_D4.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R530NZWAZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R530NZWAZTO/",
+      "file": "SM-R530_R630_UG_BR_Rev.1.2.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R530&CttFileID=9918231&CDCttType=UM&VPath=UM%2F202410%2F20241024051802531%2FSM-R530_R630_UG_BR_Rev.1.2.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "Buds3Pro": {
+    "en": {
+      "sku": "SM-R630NZWAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R630NZWAXAC/",
+      "file": "R530_R630_UG_CA_ENG_D4.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R630&CttFileID=9930264&CDCttType=UM&VPath=UM%2F202410%2F20241031153230962%2FR530_R630_UG_CA_ENG_D4.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R630NZWAZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R630NZWAZTO/",
+      "file": "SM-R530_R630_UG_BR_Rev.1.2.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R630&CttFileID=9918232&CDCttType=UM&VPath=UM%2F202410%2F20241024052057744%2FSM-R530_R630_UG_BR_Rev.1.2.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "Buds3Fe": {
+    "en": {
+      "sku": "SM-R420NZKAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R420NZKAXAC/",
+      "file": "R420_UG_CA_ENG_D4.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R420&CttFileID=10842737&CDCttType=UM&VPath=UM%2F202509%2F20250904183214642%2FR420_UG_CA_ENG_D4.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R420NZKAZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R420NZKAZTO/",
+      "file": "SM-R420_Emb_BR_Rev.1.0.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R420&CttFileID=11272183&CDCttType=UM&VPath=UM%2F202601%2F20260130011922905%2FSM-R420_Emb_BR_Rev.1.0.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "Buds4": {
+    "en": {
+      "sku": "SM-R540NZKAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R540NZKAXAC/",
+      "file": "R540_R640_UG_CA_ENG_D1.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R540&CttFileID=11309504&CDCttType=UM&VPath=UM%2F202603%2F20260303150550124%2FR540_R640_UG_CA_ENG_D1.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R540NZKAZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R540NZKAZTO/",
+      "file": "SM-R640_R540_Emb_BR_Rev.1.0.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R540&CttFileID=11322794&CDCttType=UM&VPath=UM%2F202603%2F20260314004927353%2FSM-R640_R540_Emb_BR_Rev.1.0.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  },
+  "Buds4Pro": {
+    "en": {
+      "sku": "SM-R640NZKAXAC",
+      "page": "https://www.samsung.com/ca/support/model/SM-R640NZKAXAC/",
+      "file": "R540_R640_UG_CA_ENG_D1.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_CA&OriginYN=N&ModelType=N&ModelName=SM-R640&CttFileID=11309504&CDCttType=UM&VPath=UM%2F202603%2F20260303150550124%2FR540_R640_UG_CA_ENG_D1.pdf",
+      "languages": [
+        "ENGLISH"
+      ]
+    },
+    "pt": {
+      "sku": "SM-R640NZKAZTO",
+      "page": "https://www.samsung.com/br/support/model/SM-R640NZKAZTO/",
+      "file": "SM-R640_R540_Emb_BR_Rev.1.0.pdf",
+      "url": "https://org.downloadcenter.samsung.com/downloadfile/ContentsFile.aspx?CDSite=UNI_BR&OriginYN=N&ModelType=N&ModelName=SM-R640&CttFileID=11322798&CDCttType=UM&VPath=UM%2F202603%2F20260314005457991%2FSM-R640_R540_Emb_BR_Rev.1.0.pdf",
+      "languages": [
+        "PORTUGUESE(Brazil)"
+      ]
+    }
+  }
+}

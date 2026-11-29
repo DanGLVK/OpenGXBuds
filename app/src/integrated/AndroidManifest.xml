@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Integrated mode: an experiment that pretends to be Samsung's Buds companion
+    app (same package name, plus the activity and provider Settings looks for)
+    so the system hands it the earbud connection.
+
+    It is not usable day to day:
+      * the app opens on every manual earbud connection, which is disruptive;
+      * it breaks Galaxy Watch pairing.
+
+    Kept for reference. Build the `standalone` flavour unless you are working on
+    this mode.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- The activity Settings resolves and launches -->
+        <activity
+            android:name="com.samsung.accessory.hearablemgr.WelcomeActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+        </activity>
+
+        <!-- The provider Settings queries before handing off the device UI -->
+        <provider
+            android:name="com.samsung.accessory.budsunitemgr.contentprovider.SettingSupportProvider"
+            android:authorities="com.samsung.accessory.budsunitemgr.contentprovider.SettingSupportProvider"
+            android:exported="true" />
+    </application>
+</manifest>

@@ -1,0 +1,54 @@
+package com.galaxybuds.client.bt
+
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager as AndroidBluetoothManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import com.galaxybuds.client.core.Models
+import com.galaxybuds.client.device.DeviceSpecHelper
+
+data class DiscoveredDevice(
+    val name: String,
+    val address: String,
+    val model: Models,
+    val isPaired: Boolean = true,
+)
+
+object DeviceDiscovery {
+    fun requirePermissions(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val pm = context.packageManager
+            return pm.checkPermission(
+                android.Manifest.permission.BLUETOOTH_CONNECT,
+                context.packageName,
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+        return true
+    }
+
+    fun getBondedDevices(context: Context): List<DiscoveredDevice> {
+        if (!requirePermissions(context)) return emptyList()
+
+        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? AndroidBluetoothManager
+            ?: return emptyList()
+        val adapter = manager.adapter ?: return emptyList()
+        if (!adapter.isEnabled) return emptyList()
+
+        val result = mutableListOf<DiscoveredDevice>()
+        adapter.bondedDevices.orEmpty().forEach { device ->
+            val model = DeviceSpecHelper.findByDevice(device)?.device ?: Models.NULL
+
+            if (model != Models.NULL) {
+                result.add(
+                    DiscoveredDevice(
+                        name = device.name ?: device.address,
+                        address = device.address,
+                        model = model,
+                    ),
+                )
+            }
+        }
+        return result
+    }
+}

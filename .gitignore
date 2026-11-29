@@ -1,0 +1,46 @@
+# Generated at build time, never committed.
+#
+# The user guides are Samsung's text and the tips are Samsung's app copy; both
+# are produced from their published PDFs and APK by the scripts in tools/, so
+# they live outside version control. Run tools/make_assets.sh (or build with
+# -PfetchManuals=true) to create them locally.
+app/src/main/assets/manual/
+app/src/main/assets/tips/
+
+# Downloaded PDFs and extracted APK resources, cached between runs.
+tools/manual/.cache/
+tools/tips/.cache/
+
+# Gradle / Android Studio
+.gradle/
+build/
+*/build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Archives: backend dumps and stray exports
+*.zip
+
+# Build output kept in the tree (APKs and baseline profiles per flavour)
+app/release/
+app/*/release/
+integrated/release/
+bluetooth_backend.zip
+BUDSGX.zip
+
+# Local scratch: agent rules, plan artifacts, a separate Gradle user home,
+# duplicate icon exports.
+.ai_rules
+.artifacts/
+.gradle_user/
+res/
+rest/
+
+# Python
+__pycache__/
+*.pyc
