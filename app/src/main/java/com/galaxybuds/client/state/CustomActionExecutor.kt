@@ -8,11 +8,9 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.LauncherApps
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
-import android.os.Process
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -116,32 +114,19 @@ object CustomActionExecutor {
     }
 
     private fun launchShortcut(action: CustomAction.LaunchShortcut) {
-        if (tryStartShortcut(action)) return
-        // startShortcut is unavailable/denied (or the app is not visible); degrade
-        // gracefully to launching the app itself.
-        launchApp(action.packageName)
-    }
-
-    private fun tryStartShortcut(action: CustomAction.LaunchShortcut): Boolean {
-        val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
-            ?: return false
-        return try {
-            val query = LauncherApps.ShortcutQuery().apply {
-                setPackage(action.packageName)
-                setShortcutIds(listOf(action.shortcutId))
-                setQueryFlags(
-                    LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
-                        LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
-                        LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
-                )
-            }
-            val info = la.getShortcuts(query, Process.myUserHandle()).orEmpty().firstOrNull() ?: return false
-            la.startShortcut(info, null, null)
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "startShortcut failed for ${action.packageName}/${action.shortcutId}", e)
-            false
+        val intent = runCatching { Intent.parseUri(action.intentUri, 0) }.getOrNull()
+        // Stored entries can go stale: the app was uninstalled, the shortcut was
+        // removed, or — common for static shortcuts — its target activity is not
+        // exported, which the package manager does not report to other apps until
+        // the start is attempted. Launching the app itself still does something.
+        val resolvable = intent != null &&
+            runCatching { context.packageManager.resolveActivity(intent, 0) }.getOrNull() != null
+        if (intent != null && resolvable) {
+            startOrNotify(intent, action.label(context) ?: action.packageName)
+            return
         }
+        Log.w(TAG, "Shortcut not launchable, opening ${action.packageName} instead")
+        launchApp(action.packageName)
     }
 
     /**

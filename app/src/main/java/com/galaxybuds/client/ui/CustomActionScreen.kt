@@ -1,5 +1,6 @@
 package com.galaxybuds.client.ui
 
+import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -52,12 +53,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.galaxybuds.client.R
 import com.galaxybuds.client.model.CustomAction
 import com.galaxybuds.client.model.CustomActionLister
 import com.galaxybuds.client.model.CustomEventKind
 import com.galaxybuds.client.model.LaunchableApp
-import com.galaxybuds.client.model.ShortcutItem
+import com.galaxybuds.client.model.ShortcutPicker
 import com.galaxybuds.client.model.label
 import com.galaxybuds.client.state.DeviceViewModel
 import kotlinx.coroutines.Dispatchers
@@ -80,35 +83,45 @@ fun CustomActionScreen(
 
     val current = if (isLeft) state.customActionL else state.customActionR
 
-    // Step state: null = root picker; non-null = listing the shortcuts of that app.
-    var shortcutsApp by rememberSaveable { mutableStateOf<String?>(null) }
-    var shortcutsAppLabel by rememberSaveable { mutableStateOf("") }
-
     var apps by remember { mutableStateOf<List<LaunchableApp>>(emptyList()) }
     var appsLoaded by remember { mutableStateOf(false) }
-    var shortcuts: List<ShortcutItem>? by remember { mutableStateOf(null) }
-    var shortcutsLoaded by remember { mutableStateOf(false) }
+
+    // Apps that expose a shortcut picker. The shortcuts themselves cannot be
+    // listed from here; see CustomActionLister.shortcutPickers.
+    var shortcutPickers by remember { mutableStateOf<List<ShortcutPicker>>(emptyList()) }
+    // Package whose picker was opened, so the result can be attributed to it.
+    var pickingShortcutFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var shortcutFailed by remember { mutableStateOf(false) }
 
     // Long app lists would push the device actions far off-screen; both app
     // sections start as a short preview with a toggle for the rest.
     var showAllApps by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        apps = withContext(Dispatchers.IO) { CustomActionLister.launchableApps(context) }
+        val (appList, pickers) = withContext(Dispatchers.IO) {
+            CustomActionLister.launchableApps(context) to CustomActionLister.shortcutPickers(context)
+        }
+        apps = appList
+        shortcutPickers = pickers
         appsLoaded = true
-    }
-
-    LaunchedEffect(shortcutsApp) {
-        val pkg = shortcutsApp ?: return@LaunchedEffect
-        shortcuts = null
-        shortcutsLoaded = false
-        shortcuts = withContext(Dispatchers.IO) { CustomActionLister.shortcutsOf(context, pkg) }
-        shortcutsLoaded = true
     }
 
     fun save(action: CustomAction) {
         viewModel.setCustomAction(isLeft, action)
         onBack()
+    }
+
+    val shortcutPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val pkg = pickingShortcutFor
+        pickingShortcutFor = null
+        val action = pkg?.let { CustomActionLister.shortcutFromResult(it, result.data) }
+        when {
+            action != null -> save(action)
+            // A cancelled picker (the user pressed back) is not an error.
+            result.resultCode == Activity.RESULT_OK -> shortcutFailed = true
+        }
     }
 
     Scaffold(
@@ -119,9 +132,7 @@ fun CustomActionScreen(
                     Text("${stringResource(R.string.custom_action)} · $side")
                 },
                 navigationIcon = {
-                    IconButton(onClick = {
-                        if (shortcutsApp != null) shortcutsApp = null else onBack()
-                    }) {
+                    IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 }
@@ -149,104 +160,86 @@ fun CustomActionScreen(
                 Spacer(Modifier.height(24.dp))
             }
 
-            if (shortcutsApp == null) {
-                SectionLabel(stringResource(R.string.custom_action_launch_app))
-                SettingsGroup {
-                    if (!appsLoaded) {
-                        Text(
-                            text = stringResource(R.string.loading),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    } else {
-                        // The list is label-sorted, so the preview rows are stable.
-                        val previewed = if (showAllApps) apps else apps.take(APP_PREVIEW_COUNT)
-                        previewed.forEachIndexed { index, app ->
-                            AppRow(title = app.label, icon = app.icon) {
-                                save(CustomAction.LaunchApp(app.packageName))
-                            }
-                            if (index < previewed.lastIndex) {
-                                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-                            }
+            SectionLabel(stringResource(R.string.custom_action_launch_app))
+            SettingsGroup {
+                if (!appsLoaded) {
+                    Text(
+                        text = stringResource(R.string.loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    // The list is label-sorted, so the preview rows are stable.
+                    val previewed = if (showAllApps) apps else apps.take(APP_PREVIEW_COUNT)
+                    previewed.forEachIndexed { index, app ->
+                        AppRow(title = app.label, icon = app.icon) {
+                            save(CustomAction.LaunchApp(app.packageName))
                         }
-                        AppListToggle(count = apps.size, expanded = showAllApps) {
-                            showAllApps = !showAllApps
+                        if (index < previewed.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
                         }
                     }
-                }
-                Spacer(Modifier.height(24.dp))
-
-                SectionLabel(stringResource(R.string.custom_action_launch_shortcut))
-                SettingsGroup {
-                    if (!appsLoaded) {
-                        Text(
-                            text = stringResource(R.string.loading),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    } else {
-                        val previewed = if (showAllApps) apps else apps.take(APP_PREVIEW_COUNT)
-                        previewed.forEachIndexed { index, app ->
-                            AppRow(
-                                title = app.label,
-                                icon = app.icon,
-                                subtitle = stringResource(R.string.custom_action_choose_app)
-                            ) {
-                                shortcutsApp = app.packageName
-                                shortcutsAppLabel = app.label
-                            }
-                            if (index < previewed.lastIndex) {
-                                HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-                            }
-                        }
-                        AppListToggle(count = apps.size, expanded = showAllApps) {
-                            showAllApps = !showAllApps
-                        }
+                    AppListToggle(count = apps.size, expanded = showAllApps) {
+                        showAllApps = !showAllApps
                     }
                 }
-                Spacer(Modifier.height(24.dp))
-            } else {
-                SectionLabel(
-                    "${stringResource(R.string.custom_action_launch_shortcut)} · $shortcutsAppLabel"
-                )
-                SettingsGroup {
-                    if (!shortcutsLoaded) {
-                        Text(
-                            text = stringResource(R.string.loading),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    } else {
-                        val list = shortcuts
-                        when {
-                            list == null -> Text(
-                                text = stringResource(R.string.custom_action_shortcuts_denied),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                            list.isEmpty() -> Text(
-                                text = stringResource(R.string.custom_action_no_shortcuts),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                            else -> list.forEachIndexed { index, item ->
-                                AppRow(title = item.label, icon = item.icon) {
-                                    save(CustomAction.LaunchShortcut(item.packageName, item.id))
-                                }
-                                if (index < list.lastIndex) {
-                                    HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(24.dp))
             }
+            Spacer(Modifier.height(24.dp))
+
+            SectionLabel(stringResource(R.string.custom_action_launch_shortcut))
+            SettingsGroup {
+                if (!appsLoaded) {
+                    Text(
+                        text = stringResource(R.string.loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else if (shortcutPickers.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.custom_action_no_shortcut_apps),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    // Only apps that can hand a shortcut back through
+                    // ACTION_CREATE_SHORTCUT are listed: reading another app's
+                    // shortcuts requires the launcher role, which this is not.
+                    if (shortcutFailed) {
+                        Text(
+                            text = stringResource(R.string.custom_action_shortcut_failed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                    }
+                    shortcutPickers.forEachIndexed { index, picker ->
+                        AppRow(
+                            title = picker.label,
+                            icon = picker.icon,
+                            subtitle = stringResource(R.string.custom_action_choose_shortcut)
+                        ) {
+                            shortcutFailed = false
+                            pickingShortcutFor = picker.packageName
+                            try {
+                                shortcutPicker.launch(CustomActionLister.pickShortcutIntent(picker))
+                            } catch (e: Exception) {
+                                // The picker activity vanished between listing it
+                                // and tapping the row.
+                                pickingShortcutFor = null
+                                shortcutFailed = true
+                            }
+                        }
+                        if (index < shortcutPickers.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
 
             SectionLabel(stringResource(R.string.custom_action_device_action))
             SettingsGroup {

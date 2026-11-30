@@ -1,11 +1,11 @@
 package com.galaxybuds.client.model
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.LauncherApps
 import android.graphics.drawable.Drawable
-import android.os.Process
 import android.util.Log
+import androidx.core.content.IntentCompat
 import com.galaxybuds.client.R
 import com.galaxybuds.client.core.TouchOption
 import com.galaxybuds.client.state.PreferencesStore
@@ -36,10 +36,23 @@ sealed class CustomAction {
     /**
      * Launch one launcher shortcut (an "app shortcut": the entries shown when
      * long-pressing an app icon on the home screen).
+     *
+     * The intent is stored as a URI instead of a shortcut id because a normal
+     * app cannot read the shortcut list: `LauncherApps.getShortcuts` is gated
+     * behind `hasShortcutHostPermission()`, which only the current launcher and
+     * the active voice interaction service hold. The shortcut is captured once
+     * through the owning app's `ACTION_CREATE_SHORTCUT` picker, which any app may
+     * invoke, and replayed from [intentUri] afterwards.
      */
     @Serializable
     @SerialName("shortcut")
-    data class LaunchShortcut(val packageName: String, val shortcutId: String) : CustomAction()
+    data class LaunchShortcut(
+        val packageName: String,
+        /** [Intent.toUri] of the shortcut, empty for entries stored before this. */
+        val intentUri: String = "",
+        /** Label the picker returned, e.g. "New incognito tab". */
+        val label: String? = null,
+    ) : CustomAction()
 
     /** Trigger a built-in behaviour on the buds or the phone. */
     @Serializable
@@ -62,40 +75,16 @@ enum class CustomEventKind(val titleRes: Int) {
 
 /** Human-readable description of this action for pickers and summary rows. */
 fun CustomAction.label(context: Context): String? = when (this) {
-    is CustomAction.LaunchApp ->
-        runCatching {
-            context.packageManager.getApplicationLabel(
-                context.packageManager.getApplicationInfo(packageName, 0)
-            ).toString()
-        }.getOrNull()
-    is CustomAction.LaunchShortcut ->
-        runCatching { shortcutLabel(context, this) }.getOrNull()
-    is CustomAction.DeviceEvent ->
-        context.getString(event.titleRes)
+    is CustomAction.LaunchApp -> appLabel(context, packageName)
+    is CustomAction.LaunchShortcut -> label ?: appLabel(context, packageName)
+    is CustomAction.DeviceEvent -> context.getString(event.titleRes)
 }
 
-private fun shortcutLabel(context: Context, action: CustomAction.LaunchShortcut): String? {
-    val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
-        ?: return null
-    val info = runCatching {
-        val query = LauncherApps.ShortcutQuery().apply {
-            setPackage(action.packageName)
-            setShortcutIds(listOf(action.shortcutId))
-            setQueryFlags(
-                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
-                    LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
-                    LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
-            )
-        }
-        la.getShortcuts(query, Process.myUserHandle())
-    }.getOrNull()?.firstOrNull()
-    val short = info?.getShortLabel()?.toString()
-    val long = info?.getLongLabel()?.toString()
-    return short?.takeIf { it.isNotBlank() } ?: long?.takeIf { it.isNotBlank() }
-        ?: context.packageManager.getApplicationLabel(
-            context.packageManager.getApplicationInfo(action.packageName, 0)
-        ).toString()
-}
+private fun appLabel(context: Context, packageName: String): String? = runCatching {
+    context.packageManager.getApplicationLabel(
+        context.packageManager.getApplicationInfo(packageName, 0)
+    ).toString()
+}.getOrNull()
 
 // --------------------------------------------------------------------------
 // Persistence: per-device SharedPreferences cache, following the touchL/touchR
@@ -140,15 +129,22 @@ data class LaunchableApp(
     val icon: Drawable?
 )
 
-data class ShortcutItem(
+/**
+ * An installed app that can hand back one of its shortcuts through
+ * `ACTION_CREATE_SHORTCUT`.
+ *
+ * That picker is the only way a non-launcher app can obtain a shortcut: reading
+ * them with [android.content.pm.LauncherApps.getShortcuts] needs the launcher
+ * role, so listing another app's shortcuts is simply not possible from here.
+ */
+data class ShortcutPicker(
     val packageName: String,
-    val id: String,
+    val component: ComponentName,
     val label: String,
     val icon: Drawable?
 )
 
 object CustomActionLister {
-    private const val TAG = "CustomActionLister"
 
     /** All launchable apps, excluding this app itself. Must be called off the UI thread. */
     fun launchableApps(context: Context): List<LaunchableApp> {
@@ -162,7 +158,7 @@ object CustomActionLister {
             .map { info ->
                 LaunchableApp(
                     packageName = info.activityInfo.packageName,
-                    label = info.loadLabel(pm)?.toString() ?: info.activityInfo.packageName,
+                    label = info.loadLabel(pm).toString(),
                     icon = runCatching { info.activityInfo.loadIcon(pm) }.getOrNull()
                 )
             }
@@ -171,37 +167,55 @@ object CustomActionLister {
     }
 
     /**
-     * Launcher shortcuts published by [packageName]. Returns `null` when the
-     * system denied listing another app's shortcuts (some launchers/OEMs gate
-     * `LauncherApps.getShortcuts` behind the launcher role), and an empty list
-     * when the app simply publishes none.
+     * Apps that provide a shortcut picker, i.e. an activity handling
+     * `ACTION_CREATE_SHORTCUT`.
+     *
+     * Apps built on `ShortcutManager` often still ship one because it predates
+     * that API, but apps that only publish dynamic shortcuts have no way to hand
+     * one to another app, so they do not appear here. Must be called off the UI
+     * thread.
      */
-    fun shortcutsOf(context: Context, packageName: String): List<ShortcutItem>? {
-        val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
-            ?: return null
-        val query = LauncherApps.ShortcutQuery().apply {
-            setPackage(packageName)
-            setQueryFlags(
-                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
-                    LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
-                    LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
-            )
-        }
-        val density = context.resources.displayMetrics.densityDpi
-        return try {
-            la.getShortcuts(query, Process.myUserHandle()).orEmpty().map { si ->
-                ShortcutItem(
-                    packageName = si.getPackage(),
-                    id = si.id,
-                    label = si.getShortLabel()?.toString()?.takeIf { it.isNotBlank() }
-                        ?: si.getLongLabel()?.toString()?.takeIf { it.isNotBlank() }
-                        ?: si.id,
-                    icon = runCatching { la.getShortcutIconDrawable(si, density) }.getOrNull()
+    fun shortcutPickers(context: Context): List<ShortcutPicker> {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_CREATE_SHORTCUT)
+        return runCatching { pm.queryIntentActivities(intent, 0) }
+            .getOrElse { emptyList() }
+            .asSequence()
+            .mapNotNull { it.activityInfo }
+            .filter { it.packageName != context.packageName }
+            .map { info ->
+                ShortcutPicker(
+                    packageName = info.packageName,
+                    component = ComponentName(info.packageName, info.name),
+                    label = runCatching { info.loadLabel(pm).toString() }.getOrNull() ?: info.packageName,
+                    icon = runCatching { info.loadIcon(pm) }.getOrNull()
                 )
-            }.sortedBy { it.label.lowercase() }
-        } catch (e: Exception) {
-            Log.w(TAG, "Cannot list shortcuts of $packageName", e)
-            null
-        }
+            }
+            // One row per picker activity: an app can publish several, each
+            // offering a different kind of shortcut (Maps has five).
+            .sortedBy { it.label.lowercase() }
+            .toList()
+    }
+
+    /** Intent that opens [picker]'s shortcut chooser; start it for result. */
+    fun pickShortcutIntent(picker: ShortcutPicker): Intent =
+        Intent(Intent.ACTION_CREATE_SHORTCUT).setComponent(picker.component)
+
+    /**
+     * Turns the `RESULT_OK` data of an `ACTION_CREATE_SHORTCUT` activity into a
+     * storable action, or null when the picker returned nothing usable.
+     */
+    @Suppress("DEPRECATION") // ACTION_CREATE_SHORTCUT is pre-ShortcutManager only.
+    fun shortcutFromResult(packageName: String, data: Intent?): CustomAction.LaunchShortcut? {
+        if (data == null) return null
+        val shortcutIntent = runCatching {
+            IntentCompat.getParcelableExtra(data, Intent.EXTRA_SHORTCUT_INTENT, Intent::class.java)
+        }.getOrNull() ?: return null
+        val label = runCatching {
+            data.getCharSequenceExtra(Intent.EXTRA_SHORTCUT_NAME)?.toString()
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+        val uri = runCatching { shortcutIntent.toUri(Intent.URI_INTENT_SCHEME) }.getOrNull()
+            ?: return null
+        return CustomAction.LaunchShortcut(packageName = packageName, intentUri = uri, label = label)
     }
 }
