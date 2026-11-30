@@ -99,6 +99,7 @@ fun LogsScreen(onBack: () -> Unit) {
     }
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.logs_title)) },
@@ -179,7 +180,13 @@ fun LogsScreen(onBack: () -> Unit) {
                     }
                 }
 
-                LazyColumn(modifier = Modifier.weight(1f)) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    // The list runs behind the transparent navigation bar.
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        bottom = navigationBarInset(),
+                    ),
+                ) {
                     items(visible) { entry -> LogRow(entry) }
                 }
             }

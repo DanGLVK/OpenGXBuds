@@ -49,6 +49,7 @@ fun AccessibilityScreen(
     var localBalance by remember(state.soundBalance) { mutableFloatStateOf(state.soundBalance.toFloat()) }
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.accessibility)) },
@@ -134,6 +135,7 @@ fun AccessibilityScreen(
             }
             
             Spacer(Modifier.height(16.dp))
+            NavigationBarSpacer()
         }
     }
 }

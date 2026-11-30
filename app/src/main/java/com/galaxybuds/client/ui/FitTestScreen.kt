@@ -84,6 +84,7 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
     )
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.fit_test)) },
@@ -222,6 +223,7 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
             }
             
             Spacer(Modifier.height(48.dp))
+            NavigationBarSpacer()
         }
     }
 }

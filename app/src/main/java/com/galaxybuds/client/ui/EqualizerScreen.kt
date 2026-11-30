@@ -54,6 +54,7 @@ fun EqualizerScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.equalizer)) },
@@ -168,6 +169,7 @@ fun EqualizerScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()
             )
             
             Spacer(Modifier.height(32.dp))
+            NavigationBarSpacer()
         }
     }
 }

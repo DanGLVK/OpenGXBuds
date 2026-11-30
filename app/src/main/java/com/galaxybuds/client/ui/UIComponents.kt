@@ -4,16 +4,24 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
@@ -201,6 +210,32 @@ fun SelectionRow(
     }
 }
 
+/**
+ * Scaffold content insets for a full-screen, scrolling body.
+ *
+ * The window draws edge to edge and the navigation bar is transparent, so the
+ * body must keep painting behind it. Scaffold's default [WindowInsets.systemBars]
+ * padding stops the viewport at the bar's top edge instead, which left a dead
+ * strip under the gesture handle and cut the last card off on a hard line right
+ * where the bar starts. Only the bottom inset is dropped here; the body adds it
+ * back at the end of its content with [NavigationBarSpacer], so rows travel under
+ * the handle while the last one can still be scrolled fully into view.
+ */
+val BodyWindowInsets: WindowInsets
+    @Composable
+    get() = WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+
+/** Trailing space for a scrolling body, covering the transparent navigation bar. */
+@Composable
+fun NavigationBarSpacer() {
+    Spacer(Modifier.height(navigationBarInset()))
+}
+
+/** Height of the transparent navigation bar: what a scrolling body must leave clear at its end. */
+@Composable
+fun navigationBarInset(): Dp =
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
 @Composable
 fun BottomActionBar(
     onRename: () -> Unit,
@@ -215,6 +250,10 @@ fun BottomActionBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                // The bar's background runs to the bottom of the window, so the
+                // row itself has to clear the transparent navigation bar; the
+                // inset is padding inside the Surface, not around it.
+                .navigationBarsPadding()
                 .padding(vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {

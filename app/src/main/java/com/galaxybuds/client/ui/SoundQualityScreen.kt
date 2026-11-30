@@ -37,6 +37,7 @@ fun SoundQualityScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.sound_quality)) },
@@ -101,6 +102,7 @@ fun SoundQualityScreen(
             }
             
             Spacer(Modifier.height(16.dp))
+            NavigationBarSpacer()
         }
     }
 }

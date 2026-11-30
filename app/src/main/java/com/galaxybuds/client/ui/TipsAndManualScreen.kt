@@ -70,6 +70,7 @@ fun TipsAndManualScreen(
     var expanded by rememberSaveable { mutableStateOf(tips.firstOrNull()?.id) }
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.user_manual)) },
@@ -90,7 +91,9 @@ fun TipsAndManualScreen(
                 .padding(padding),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 top = 8.dp,
-                bottom = 32.dp,
+                // The LazyColumn runs behind the transparent navigation bar, so
+                // its last row needs the bar's height in addition to the gap.
+                bottom = 32.dp + navigationBarInset(),
             ),
         ) {
             if (tips.isNotEmpty()) {

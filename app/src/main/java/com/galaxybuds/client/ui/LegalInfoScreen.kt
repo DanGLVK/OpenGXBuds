@@ -39,6 +39,7 @@ fun LegalInfoScreen(
     onBack: () -> Unit
 ) {
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.legal_info)) },
@@ -94,6 +95,7 @@ fun LegalInfoScreen(
             )
             
             Spacer(Modifier.height(16.dp))
+            NavigationBarSpacer()
         }
     }
 }

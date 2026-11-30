@@ -36,6 +36,7 @@ fun AdvancedFeaturesScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.advanced_features)) },
@@ -96,6 +97,7 @@ fun AdvancedFeaturesScreen(
             }
             
             Spacer(Modifier.height(16.dp))
+            NavigationBarSpacer()
         }
     }
 }

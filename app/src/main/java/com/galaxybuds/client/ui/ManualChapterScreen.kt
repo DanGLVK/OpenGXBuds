@@ -48,6 +48,7 @@ fun ManualChapterScreen(
     val chapter = manual?.doc?.chapters?.getOrNull(chapterIndex)
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(chapter?.title ?: stringResource(R.string.user_manual)) },
@@ -82,7 +83,8 @@ fun ManualChapterScreen(
                 start = 24.dp,
                 end = 24.dp,
                 top = 8.dp,
-                bottom = 48.dp,
+                // The list runs behind the transparent navigation bar.
+                bottom = 48.dp + navigationBarInset(),
             ),
         ) {
             chapter.sections.forEach { section ->

@@ -201,6 +201,7 @@ fun NotificationSettingsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             if (!isSearchActive) {
                 TopAppBar(
@@ -494,6 +495,8 @@ fun AppList(
             
             item {
                 Spacer(Modifier.height(16.dp))
+                // The list runs behind the transparent navigation bar.
+                NavigationBarSpacer()
             }
         }
     }

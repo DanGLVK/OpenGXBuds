@@ -52,6 +52,7 @@ fun AmbientCustomScreen(
     var localTone by remember(state.ambientCustomTone) { mutableFloatStateOf(state.ambientCustomTone.toFloat()) }
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.ambient_enhancements)) },
@@ -173,6 +174,7 @@ fun AmbientCustomScreen(
             }
             
             Spacer(Modifier.height(16.dp))
+            NavigationBarSpacer()
         }
     }
 }

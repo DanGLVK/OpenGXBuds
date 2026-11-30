@@ -64,6 +64,7 @@ fun TouchHoldScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.touch_hold)) },
@@ -106,6 +107,7 @@ fun TouchHoldScreen(
             )
             
             Spacer(Modifier.height(32.dp))
+            NavigationBarSpacer()
         }
     }
 }

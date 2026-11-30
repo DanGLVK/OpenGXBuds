@@ -47,6 +47,7 @@ fun TouchControlsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.touch_controls)) },
@@ -169,6 +170,7 @@ fun TouchControlsScreen(
             )
             
             Spacer(Modifier.height(32.dp))
+            NavigationBarSpacer()
         }
     }
 }

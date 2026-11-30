@@ -42,6 +42,7 @@ fun BatteryInfoScreen(
     val typicalSuffix = stringResource(R.string.battery_typical_suffix)
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.battery_info)) },
@@ -105,6 +106,7 @@ fun BatteryInfoScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(24.dp)
             )
+            NavigationBarSpacer()
         }
     }
 }

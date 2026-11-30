@@ -125,6 +125,7 @@ fun CustomActionScreen(
     }
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = {
@@ -256,6 +257,7 @@ fun CustomActionScreen(
             }
 
             Spacer(Modifier.height(32.dp))
+            NavigationBarSpacer()
         }
     }
 }

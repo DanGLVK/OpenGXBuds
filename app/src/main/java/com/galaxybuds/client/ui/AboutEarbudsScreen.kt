@@ -62,6 +62,7 @@ fun AboutEarbudsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.about_earbuds)) },
@@ -174,6 +175,7 @@ fun AboutEarbudsScreen(
             }
             
             Spacer(Modifier.height(32.dp))
+            NavigationBarSpacer()
         }
     }
 }

@@ -64,6 +64,7 @@ fun AboutAppScreen(
     val lockedString = stringResource(R.string.adaptive_layout_locked_toast)
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.about_app)) },
@@ -205,6 +206,7 @@ fun AboutAppScreen(
             }
             
             Spacer(Modifier.height(48.dp))
+            NavigationBarSpacer()
         }
     }
 }
