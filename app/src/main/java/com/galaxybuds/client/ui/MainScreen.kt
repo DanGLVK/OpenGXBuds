@@ -1360,7 +1360,11 @@ fun NoiseButton(
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(vertical = 4.dp),
+            // Bottom only: the tile must start flush with the track and the
+            // highlight pill, which are both drawn at the row's top. A top inset
+            // pushed the 64 dp tile 4 dp down and left every icon sitting low in
+            // the selected pill.
+            .padding(bottom = 4.dp),
     ) {
         Box(
             modifier = Modifier
