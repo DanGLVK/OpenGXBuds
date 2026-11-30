@@ -29,3 +29,10 @@
 
 # Bluetooth standard rules
 -keep class android.bluetooth.** { *; }
+
+# Compose 1.14 reads these flag holders through their fields, and R8 (full mode)
+# strips the classes as unused: the result is a NoClassDefFoundError for
+# ComposeUiFlags on the first pointer event, which is exactly what shipped in
+# the first release build. Keep both flag holders whole.
+-keep class androidx.compose.ui.ComposeUiFlags { *; }
+-keep class androidx.compose.ui.AndroidComposeUiFlags { *; }

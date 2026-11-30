@@ -594,7 +594,14 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             val previous = _uiState.value
             val battL = event.batteryL.validLevel(event.placementL, previous.batteryL)
             val battR = event.batteryR.validLevel(event.placementR, previous.batteryR)
-            val caseBatt = event.batteryCase.takeIf { it in 0..100 } ?: previous.batteryCase
+            // 255 means the packet has no case field; 0 means the case is not
+            // connected. Only the first is "keep what we had" — a zero from a
+            // disconnected case must hide the indicator rather than show 0%.
+            val caseBatt = when {
+                event.batteryCase in 1..100 -> event.batteryCase
+                event.batteryCase == 0 -> null
+                else -> previous.batteryCase
+            }
             lastStatusAt = System.currentTimeMillis()
             
             val leftImg = DeviceId.from(event.earType).toResourceName(0) ?: getFallback(0)
@@ -658,7 +665,14 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             val previous = _uiState.value
             val battL = event.batteryL.validLevel(event.placementL, previous.batteryL)
             val battR = event.batteryR.validLevel(event.placementR, previous.batteryR)
-            val caseBatt = event.batteryCase.takeIf { it in 0..100 } ?: previous.batteryCase
+            // 255 means the packet has no case field; 0 means the case is not
+            // connected. Only the first is "keep what we had" — a zero from a
+            // disconnected case must hide the indicator rather than show 0%.
+            val caseBatt = when {
+                event.batteryCase in 1..100 -> event.batteryCase
+                event.batteryCase == 0 -> null
+                else -> previous.batteryCase
+            }
             lastStatusAt = System.currentTimeMillis()
 
             val leftImg = DeviceId.from(event.deviceColorL).toResourceName(0) 
