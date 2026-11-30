@@ -77,14 +77,21 @@ import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneSt
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -387,6 +394,109 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
     }
 }
 
+/**
+ * Cross-fade for the hero content that would otherwise slide behind the
+ * transparent app bar.
+ *
+ * The app bar draws nothing, so anything reaching it has to get out of the way
+ * on its own: the device name fades out as the bar's title fades in (which reads
+ * as the name moving into the header), and the battery row fades out as it
+ * approaches the bar. Element positions are measured instead of derived from a
+ * fixed scroll offset, so this works in both the LazyColumn and the plain
+ * scrolling Column, at any device size.
+ */
+@Stable
+private class HeaderFade(private val windowPx: Float) {
+    /** Hero element tops in window coordinates; NaN until measured. */
+    val nameTop = mutableFloatStateOf(Float.NaN)
+    val batteryTop = mutableFloatStateOf(Float.NaN)
+
+    /** App bar bottom in window coordinates; NaN until it has been measured. */
+    val barBottom = mutableFloatStateOf(Float.NaN)
+
+    /** 0 while [top] is clear of the bar, 1 once it is under it. */
+    fun progress(top: Float): Float {
+        val bar = barBottom.floatValue
+        if (top.isNaN() || bar.isNaN()) return 0f
+        return ((windowPx - (top - bar)) / windowPx).coerceIn(0f, 1f)
+    }
+
+    fun nameProgress(): Float = progress(nameTop.floatValue)
+
+    fun batteryProgress(): Float = progress(batteryTop.floatValue)
+}
+
+/** How far above the bar a fade starts, in dp. */
+private val HEADER_FADE_WINDOW = 72.dp
+
+/** Progress at which the hero title has completely faded out. */
+private const val HERO_FADE_OUT_END = 0.7f
+
+/** Progress at which the app bar title starts to appear. */
+private const val HERO_FADE_IN_START = 0.35f
+
+private fun Modifier.trackNameTop(fade: HeaderFade): Modifier =
+    onGloballyPositioned { fade.nameTop.floatValue = it.positionInRoot().y }
+
+private fun Modifier.trackBatteryTop(fade: HeaderFade): Modifier =
+    onGloballyPositioned { fade.batteryTop.floatValue = it.positionInRoot().y }
+
+private fun Modifier.trackAppBarBottom(fade: HeaderFade): Modifier =
+    onGloballyPositioned {
+        fade.barBottom.floatValue = it.positionInRoot().y + it.size.height
+    }
+
+/**
+ * Fades the hero title out just before it slides under the app bar. The value is
+ * read inside the draw block, so scrolling only invalidates drawing — it does not
+ * recompose the list.
+ */
+private fun Modifier.heroTitleFade(fade: HeaderFade): Modifier =
+    graphicsLayer {
+        alpha = 1f - (fade.nameProgress() / HERO_FADE_OUT_END).coerceIn(0f, 1f)
+    }
+
+/** Fades the battery row out as it reaches the bar: the bar is see-through. */
+private fun Modifier.batteryFade(fade: HeaderFade): Modifier =
+    graphicsLayer {
+        alpha = 1f - fade.batteryProgress()
+    }
+
+/** Fades the app bar title in as the hero one leaves, rising a few dp into place. */
+private fun Modifier.appBarTitleFade(fade: HeaderFade): Modifier =
+    graphicsLayer {
+        val shown = ((fade.nameProgress() - HERO_FADE_IN_START) / (1f - HERO_FADE_IN_START))
+            .coerceIn(0f, 1f)
+        alpha = shown
+        translationY = (1f - shown) * 6.dp.toPx()
+    }
+
+/**
+ * Device name for the app bar. [collapse] is null when the hero does not show the
+ * name at all (landscape), in which case the title is always visible.
+ */
+@Composable
+private fun AppBarDeviceTitle(text: String, collapse: HeaderFade?) {
+    val style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+    if (collapse == null) {
+        AutoSizeText(text = text, style = style)
+        return
+    }
+
+    // Only flips twice per scroll. Alpha alone would leave the hidden title in
+    // the semantics tree, so a screen reader would read the name twice.
+    val announced by remember(collapse) {
+        derivedStateOf { collapse.nameProgress() > HERO_FADE_IN_START }
+    }
+    Box(
+        modifier = Modifier
+            .appBarTitleFade(collapse)
+            .then(if (announced) Modifier else Modifier.clearAndSetSemantics {})
+    ) {
+        AutoSizeText(text = text, style = style)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainHeader(
@@ -424,15 +534,17 @@ fun MainHeader(
     
     val headerColor = if (amoledTheme) Color.Black else MaterialTheme.colorScheme.surface
 
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val density = LocalDensity.current
+    val fade = remember(density) { HeaderFade(with(density) { HEADER_FADE_WINDOW.toPx() }) }
+    // Landscape has no hero name, so the bar must keep its title.
+    val collapse = if (isLandscape) null else fade
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    AutoSizeText(
-                        text = deviceName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
-                },
+                modifier = if (collapse != null) Modifier.trackAppBarBottom(collapse) else Modifier,
+                title = { AppBarDeviceTitle(deviceName, collapse) },
                 actions = {
                     IconButton(onClick = { navigator.navigate(NavRoute.Search) }) {
                         Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
@@ -445,8 +557,11 @@ fun MainHeader(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = headerColor,
-                    scrolledContainerColor = headerColor,
+                    // The bar floats over the page: the background comes from the
+                    // Scaffold, so the hero can travel into the header without a
+                    // hard edge appearing behind it.
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                     titleContentColor = MaterialTheme.colorScheme.onSurface,
                 )
             )
@@ -486,8 +601,6 @@ fun MainHeader(
         ) {
             Spacer(Modifier.height(16.dp))
 
-            val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-
             if (isLandscape) {
                 // Landscape: art (left 40%) + battery (right 60%), name already in TopAppBar
                 Row(
@@ -522,7 +635,10 @@ fun MainHeader(
                             model = model,
                             connected = connected,
                             size = 60.dp,
-                            maxItemsInEachRow = 2
+                            maxItemsInEachRow = 2,
+                            modifier = Modifier
+                                .trackBatteryTop(fade)
+                                .batteryFade(fade)
                         )
                     }
                 }
@@ -547,7 +663,15 @@ fun MainHeader(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (collapse != null) {
+                                    Modifier.trackNameTop(fade).heroTitleFade(fade)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                         textAlign = TextAlign.Center
                     )
 
@@ -563,7 +687,10 @@ fun MainHeader(
                         isCaseCharging = isCaseCharging,
                         model = model,
                         connected = connected,
-                        size = 80.dp
+                        size = 80.dp,
+                        modifier = Modifier
+                            .trackBatteryTop(fade)
+                            .batteryFade(fade)
                     )
                 }
             }
@@ -662,15 +789,17 @@ fun MainCombinedContent(
     
     val headerColor = if (amoledTheme) Color.Black else MaterialTheme.colorScheme.surface
 
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val density = LocalDensity.current
+    val fade = remember(density) { HeaderFade(with(density) { HEADER_FADE_WINDOW.toPx() }) }
+    // Landscape has no hero name, so the bar must keep its title.
+    val collapse = if (isLandscape) null else fade
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    AutoSizeText(
-                        text = state.deviceName ?: state.model.displayName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
-                },
+                modifier = if (collapse != null) Modifier.trackAppBarBottom(collapse) else Modifier,
+                title = { AppBarDeviceTitle(state.deviceName ?: state.model.displayName, collapse) },
                 actions = {
                     IconButton(onClick = { navigator.navigate(NavRoute.Search) }) {
                         Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
@@ -683,8 +812,11 @@ fun MainCombinedContent(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = headerColor,
-                    scrolledContainerColor = headerColor,
+                    // The bar floats over the page: the background comes from the
+                    // Scaffold, so the hero can travel into the header without a
+                    // hard edge appearing behind it.
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
                     titleContentColor = MaterialTheme.colorScheme.onSurface,
                 )
             )
@@ -727,8 +859,6 @@ fun MainCombinedContent(
             item {
                 Spacer(Modifier.height(16.dp))
 
-                val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-
                 if (isLandscape) {
                     // Landscape: art (left 40%) + battery (right 60%), name already in TopAppBar
                     Row(
@@ -763,7 +893,10 @@ fun MainCombinedContent(
                                 model = state.model,
                                 connected = state.connected,
                                 size = 60.dp,
-                                maxItemsInEachRow = 2
+                                maxItemsInEachRow = 2,
+                                modifier = Modifier
+                                    .trackBatteryTop(fade)
+                                    .batteryFade(fade)
                             )
                         }
                     }
@@ -788,7 +921,15 @@ fun MainCombinedContent(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (collapse != null) {
+                                        Modifier.trackNameTop(fade).heroTitleFade(fade)
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
                             textAlign = TextAlign.Center
                         )
 
@@ -798,12 +939,16 @@ fun MainCombinedContent(
                             batteryL = state.batteryL,
                             batteryR = state.batteryR,
                             batteryCase = state.batteryCase,
+                            stale = state.batteryStale,
                             isLeftCharging = state.isLeftCharging,
                             isRightCharging = state.isRightCharging,
                             isCaseCharging = state.isCaseCharging,
                             model = state.model,
                             connected = state.connected,
-                            size = 80.dp
+                            size = 80.dp,
+                            modifier = Modifier
+                                .trackBatteryTop(fade)
+                                .batteryFade(fade)
                         )
                     }
                 }
@@ -917,10 +1062,11 @@ fun BatteryRow(
     size: androidx.compose.ui.unit.Dp,
     maxItemsInEachRow: Int = 3,
     /** True while the levels are the previous session's, not a fresh packet. */
-    stale: Boolean = false
+    stale: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     FlowRow(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .alpha(if (connected) (if (stale) 0.55f else 1f) else 0.4f),
         horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
