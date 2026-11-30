@@ -38,8 +38,8 @@ BUDSGX.zip
 .ai_rules
 .artifacts/
 .gradle_user/
-res/
-rest/
+/res/
+/rest/
 
 # Python
 __pycache__/

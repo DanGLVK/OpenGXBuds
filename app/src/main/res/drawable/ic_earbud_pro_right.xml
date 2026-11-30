@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Pro Shaped Earbud (Right) -->
+    <!-- Wingtip Fin -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M 9 9 C 6 3 2 5 3 9 C 4 12 9 11 9 11 Z" />
+    <!-- Silicone Ear Tip -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M 16 11.5 C 20 10.5 22 12 22 14 C 22 16 20 17.5 16 16.5 Z" />
+    <!-- Main Body -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M 12 7 C 8 7 5 9 5 14 C 5 18.5 8.5 21 12 21 C 15.5 21 17 17 17 14 C 17 9 16 7 12 7 Z" />
+</vector>
