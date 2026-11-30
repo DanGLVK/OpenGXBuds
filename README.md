@@ -103,6 +103,24 @@ earbuds understand, `service/` keeps the Bluetooth connection alive, `state/`
 holds the app's data, `ui/` is the Compose interface, and `tools/` generates the
 help content.
 
+### Keeping Compose aligned when updating
+
+The project uses `compose-bom-alpha`, not the stable BOM. The stable one stops at
+Compose 1.13.0 while `activity-compose` 1.14 pulls UI 1.14.0-alpha01, and a
+mixed stack crashes on the first touch with `NoSuchFieldError` or
+`NoClassDefFoundError` on `ComposeUiFlags` — in the minified build only, so a
+debug build proves nothing.
+
+The alpha BOM pins the whole stack together (ui, foundation, animation, runtime,
+material3). After a dependency bump, confirm they still agree:
+
+```bash
+./gradlew :app:dependencyInsight --configuration standaloneReleaseRuntimeClasspath \
+    --dependency androidx.compose.foundation:foundation
+./gradlew :app:dependencyInsight --configuration standaloneReleaseRuntimeClasspath \
+    --dependency androidx.compose.ui:ui
+```
+
 ### Tips and user manual (optional)
 
 The tips and the user guides are Samsung's own text, so they are not included in

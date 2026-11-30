@@ -44,3 +44,6 @@ rest/
 # Python
 __pycache__/
 *.pyc
+
+# Stray APKs (installed builds, references)
+*.apk
