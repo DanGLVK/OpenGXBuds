@@ -2,6 +2,7 @@ package com.galaxybuds.client.bt
 
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
+import android.util.Log
 import com.galaxybuds.client.GalaxyBudsClientApp
 import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.core.MsgId
@@ -44,6 +45,8 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * - [incomingBuffer] is synchronized via [bufferMutex] instead of `synchronized{}`
  */
 object BluetoothManager {
+    private const val TAG = "BudsBT"
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val transmitterQueue = ConcurrentLinkedQueue<ByteArray>()
     private val socketMutex = Mutex() // guards connect/disconnect/socket-swap races
@@ -142,6 +145,7 @@ object BluetoothManager {
                     connectedAddress = macAddress
                     lastDataTime = System.currentTimeMillis()
                     setConnected(true)
+                    Log.i(TAG, "connected to $macAddress")
                     startServiceCheck()
                     emitEvent(Event.Connected)
                 } catch (e: CancellationException) {
@@ -226,7 +230,10 @@ object BluetoothManager {
     private fun disconnectInternal(notify: Boolean = true) {
         teardownConnection()
         setConnected(false)
-        if (notify) emitEvent(Event.Disconnected("Disconnected"))
+        if (notify) {
+            Log.i(TAG, "disconnected")
+            emitEvent(Event.Disconnected("Disconnected"))
+        }
     }
 
     private fun setConnected(v: Boolean) {
@@ -285,8 +292,12 @@ object BluetoothManager {
                 }
 
                 val now = System.currentTimeMillis()
-                if (now - lastDataTime > 15_000) {
-                    handleDisconnection("Connection timed out (no data for 15s)")
+                // A tight timeout here killed healthy but quiet links: the
+                // earbuds can stay silent through a keep-alive, and 15 s was not
+                // enough for a slow answer. A dead socket is reported by the
+                // reader anyway; this is only the last resort.
+                if (now - lastDataTime > 45_000) {
+                    handleDisconnection("Connection timed out (no data for 45s)")
                     break
                 }
 
@@ -307,6 +318,9 @@ object BluetoothManager {
     }
 
     private fun handleDisconnection(reason: String) {
+        // Every drop is reported: without the reason there is no way to tell a
+        // dead socket from the idle timeout, and these lines are cheap.
+        Log.w(TAG, "connection lost: $reason")
         teardownConnection()
         setConnected(false)
         emitEvent(Event.Disconnected(reason))

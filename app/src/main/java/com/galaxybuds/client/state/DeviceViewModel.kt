@@ -255,22 +255,43 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * True while the UI is at least started.
      *
-     * There used to be a 12 s `DEBUG_GET_ALL_DATA` poll here to keep the visible
-     * screen fresh. It woke the radio forever, and it never carried battery
-     * data — the levels only ever arrive in status packets. The screen now asks
-     * once per foreground transition and otherwise relies on the earbuds pushing
-     * changes, which they do on every wear, touch and case event.
+     * A slow refresh runs only while the screen is visible. It is not there for
+     * the battery — that arrives in status packets, which are requested
+     * explicitly — but as the connection's heartbeat: an SPP link that goes
+     * completely quiet is eventually closed, and the earbuds do not reliably
+     * answer the manager's own keep-alive. One small frame every 40 s costs
+     * nothing on an already-open radio and keeps the socket alive.
      */
     private var uiVisible = false
 
     /** Wall clock of the last status packet, used to retry a request exactly once. */
     private var lastStatusAt = 0L
 
+    private var refreshJob: Job? = null
+
     /** Called from the activity lifecycle (ON_START / ON_STOP). */
     fun setUiVisible(visible: Boolean) {
         if (uiVisible == visible) return
         uiVisible = visible
-        if (visible) requestStatus()
+        if (visible) {
+            requestStatus()
+            startRefreshLoop()
+        } else {
+            refreshJob?.cancel()
+            refreshJob = null
+        }
+    }
+
+    /** One debug request every 40 s while the screen is up; see [uiVisible]. */
+    private fun startRefreshLoop() {
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
+            while (uiVisible && BluetoothManager.isConnected) {
+                delay(40_000)
+                if (!uiVisible) break
+                send(SppMessage(MsgId.DEBUG_GET_ALL_DATA, model = _uiState.value.model))
+            }
+        }
     }
 
     /**
@@ -496,9 +517,11 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     is BluetoothManager.Event.Connected -> {
                         _uiState.value = _uiState.value.copy(connected = true, connecting = false, error = null)
                         
-                        // The socket is up but the earbuds are not listening yet,
-                        // so ask once now and once after a short delay. The retry
-                        // only fires when no status packet arrived in between.
+                        // The socket is up before the earbuds are listening. They
+                        // used to get a second to settle; sending immediately made
+                        // them close the link, which looked like the app dropping
+                        // the connection moments after connecting.
+                        delay(1000)
                         val requestedAt = System.currentTimeMillis()
                         requestStatus()
                         viewModelScope.launch {
@@ -508,9 +531,13 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
 
                         send(SppMessage(MsgId.DEBUG_GET_ALL_DATA, model = _uiState.value.model))
                         send(SppMessage(MsgId.DEBUG_SERIAL_NUMBER, model = _uiState.value.model))
+                        startRefreshLoop()
                     }
                     is BluetoothManager.Event.Disconnected -> {
                         currentAddress = null
+                        // The heartbeat must not outlive its socket.
+                        refreshJob?.cancel()
+                        refreshJob = null
                         _uiState.value = _uiState.value.copy(
                             connected = false,
                             connecting = false,
