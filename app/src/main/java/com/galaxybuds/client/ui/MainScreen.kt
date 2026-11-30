@@ -1,6 +1,7 @@
 package com.galaxybuds.client.ui
 
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -21,16 +22,21 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,7 +82,6 @@ import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -164,20 +169,14 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
     // AnimatedContentTransitionScope and cannot be stored as plain values.
     val fadeThrough = remember { tween<Float>(durationMillis = 400) }
 
-    LaunchedEffect(isSinglePane) {
-        if (navigationState.topLevelRoute == NavRoute.Main) {
-            val currentStack = navigationState.backStacks[NavRoute.Main]
-            if (isSinglePane) {
-                if (currentStack?.last() == NavRoute.MainSettings) {
-                    currentStack.removeLastOrNull()
-                }
-            } else {
-                if (currentStack?.contains(NavRoute.MainSettings) == false) {
-                    currentStack.add(NavRoute.MainSettings)
-                }
-            }
-        }
-    }
+    // In a split layout the list-detail scene renders every entry as a pane, so
+    // NavDisplay's own back handling never fires there and the system finished
+    // the activity instead of closing the open menu. Popping the stack here
+    // covers both layouts; in a single pane NavDisplay is registered last and
+    // still receives the event first, so this is only a fallback.
+    val canGoBack = navigationState.backStacks[navigationState.topLevelRoute]
+        ?.let { it.size > 1 } == true
+    BackHandler(enabled = canGoBack) { navigator.goBack() }
 
     // Built once instead of on every status emission: rebuilding this provider
     // (and everything NavDisplay derives from it) churned decorated entries per
@@ -199,7 +198,25 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
         }
 
         entry<NavRoute.Main>(
-            metadata = ListDetailSceneStrategy.listPane()
+            metadata = ListDetailSceneStrategy.listPane(
+                // The split layout's detail pane is the settings list, shown as
+                // a placeholder instead of a pushed entry. Pushing it put a
+                // route in the back stack that only made sense while the window
+                // was wide: shrinking to one pane left it there, and popping
+                // back to it rendered a bare full-width list with no app bar,
+                // cut off at the top of the window.
+                detailPlaceholder = {
+                    MainSettingsPane(
+                        connected = state.connected,
+                        touchpadLocked = state.touchpadLocked,
+                        onTouchpadLockChange = { viewModel.setTouchpadLocked(it) },
+                        navigator = navigator,
+                        amoled = amoledTheme,
+                        runInBackground = runInBackground,
+                        onRunInBackgroundChange = { viewModel.setKeepInBackground(it) }
+                    )
+                }
+            )
         ) {
             if (isSinglePane) {
                 MainCombinedContent(
@@ -249,13 +266,14 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
         entry<NavRoute.MainSettings>(
             metadata = ListDetailSceneStrategy.detailPane()
         ) {
-            MainSettingsList(
+            // Kept so a back stack restored from an older build still resolves;
+            // nothing pushes this route any more (see the list pane placeholder).
+            MainSettingsPane(
                 connected = state.connected,
                 touchpadLocked = state.touchpadLocked,
                 onTouchpadLockChange = { viewModel.setTouchpadLocked(it) },
                 navigator = navigator,
                 amoled = amoledTheme,
-                isScrollable = true,
                 runInBackground = runInBackground,
                 onRunInBackgroundChange = { viewModel.setKeepInBackground(it) }
             )
@@ -1105,6 +1123,45 @@ fun BatteryRow(
                 size = size
             )
         }
+    }
+}
+
+/**
+ * The settings list as the split layout's detail pane.
+ *
+ * The pane has no app bar of its own (the list pane owns the header), so it has
+ * to stay out of the system bars itself. Without the inset padding it began at
+ * the very top of the window and its first row sat under the status bar.
+ */
+@Composable
+private fun MainSettingsPane(
+    connected: Boolean,
+    touchpadLocked: Boolean,
+    onTouchpadLockChange: (Boolean) -> Unit,
+    navigator: Navigator,
+    amoled: Boolean,
+    runInBackground: Boolean,
+    onRunInBackgroundChange: (Boolean) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            // Top and bottom only: the pane is in the middle of the window in a
+            // split layout, so the side cutout insets belong to the list pane.
+            .windowInsetsPadding(
+                WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)
+            )
+    ) {
+        MainSettingsList(
+            connected = connected,
+            touchpadLocked = touchpadLocked,
+            onTouchpadLockChange = onTouchpadLockChange,
+            navigator = navigator,
+            amoled = amoled,
+            isScrollable = true,
+            runInBackground = runInBackground,
+            onRunInBackgroundChange = onRunInBackgroundChange
+        )
     }
 }
 
