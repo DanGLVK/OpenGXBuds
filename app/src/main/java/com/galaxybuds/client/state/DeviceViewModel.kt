@@ -151,6 +151,11 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val batteryL: Int? = null,
         val batteryR: Int? = null,
         val batteryCase: Int? = null,
+        /**
+         * True while the levels came from the last session's cache and no status
+         * packet has arrived yet; the indicators render dimmed until then.
+         */
+        val batteryStale: Boolean = true,
         val isLeftCharging: Boolean = false,
         val isRightCharging: Boolean = false,
         val isCaseCharging: Boolean = false,
@@ -247,36 +252,37 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         else BudsConnectionService.stop(getApplication())
     }
 
-    private var refreshJob: Job? = null
-
     /**
-     * True while the UI is at least started. The periodic debug refresh exists
-     * to keep the visible battery/status screen fresh; in the background the
-     * earbuds push changes anyway, so polling only woke the radio and the CPU.
+     * True while the UI is at least started.
+     *
+     * There used to be a 12 s `DEBUG_GET_ALL_DATA` poll here to keep the visible
+     * screen fresh. It woke the radio forever, and it never carried battery
+     * data — the levels only ever arrive in status packets. The screen now asks
+     * once per foreground transition and otherwise relies on the earbuds pushing
+     * changes, which they do on every wear, touch and case event.
      */
     private var uiVisible = false
+
+    /** Wall clock of the last status packet, used to retry a request exactly once. */
+    private var lastStatusAt = 0L
 
     /** Called from the activity lifecycle (ON_START / ON_STOP). */
     fun setUiVisible(visible: Boolean) {
         if (uiVisible == visible) return
         uiVisible = visible
-        if (!visible) {
-            refreshJob?.cancel()
-            refreshJob = null
-        } else if (BluetoothManager.isConnected) {
-            startStatusRefresh()
-        }
+        if (visible) requestStatus()
     }
 
-    /** Requests a fresh status now and every 12 s while the UI is visible. */
-    private fun startStatusRefresh() {
-        if (!uiVisible || refreshJob?.isActive == true) return
-        refreshJob = viewModelScope.launch {
-            while (uiVisible && BluetoothManager.isConnected) {
-                send(SppMessage(MsgId.DEBUG_GET_ALL_DATA, model = _uiState.value.model))
-                delay(12_000)
-            }
-        }
+    /**
+     * Asks the earbuds for one status packet.
+     *
+     * This is the only thing that makes battery levels appear: nothing else in
+     * the protocol carries them. It is a single frame, so it is cheap enough to
+     * send on every foreground transition.
+     */
+    fun requestStatus() {
+        if (!BluetoothManager.isConnected) return
+        send(SppMessage(MsgId.EXTENDED_STATUS_UPDATED, model = _uiState.value.model))
     }
 
     /** Serializes history compare-and-insert (see [persistHistory]). */
@@ -291,6 +297,16 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     /** Last extended-status cache payload written, for change detection (see updateStatus). */
     private var lastCacheSnapshot: Map<String, String?>? = null
     private var lastCacheAddress: String? = null
+
+    /**
+     * A level byte is only believed when it looks like a percentage and the
+     * earbud is not reported as disconnected. A disconnected earbud keeps its
+     * last known level: hiding it made the UI look broken long after the user
+     * had seen a value there.
+     */
+    private fun Int.validLevel(placement: PlacementState, previous: Int?): Int? =
+        if (this in 0..100 && (placement != PlacementState.Disconnected || previous == null)) this
+        else previous
 
     private companion object {
         /** Retention cap for the history table. */
@@ -312,6 +328,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 softwareVersion = PreferencesStore.getDeviceCache(address, "swVer"),
                 leftImage = PreferencesStore.getDeviceCache(address, "leftImg"),
                 rightImage = PreferencesStore.getDeviceCache(address, "rightImg"),
+                batteryL = PreferencesStore.getDeviceCache(address, "battL")?.toIntOrNull(),
+                batteryR = PreferencesStore.getDeviceCache(address, "battR")?.toIntOrNull(),
+                batteryCase = PreferencesStore.getDeviceCache(address, "battCase")?.toIntOrNull(),
                 noiseControlMode = NoiseControlMode.entries.getOrNull(
                     PreferencesStore.getDeviceCache(address, "ncMode")?.toIntOrNull() ?: -1
                 ) ?: NoiseControlMode.Off,
@@ -477,16 +496,18 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     is BluetoothManager.Event.Connected -> {
                         _uiState.value = _uiState.value.copy(connected = true, connecting = false, error = null)
                         
-                        // Wait for device to be ready
-                        delay(1000)
-                        
-                        // Request initial status and debug info immediately
-                        send(SppMessage(MsgId.EXTENDED_STATUS_UPDATED, model = _uiState.value.model))
+                        // The socket is up but the earbuds are not listening yet,
+                        // so ask once now and once after a short delay. The retry
+                        // only fires when no status packet arrived in between.
+                        val requestedAt = System.currentTimeMillis()
+                        requestStatus()
+                        viewModelScope.launch {
+                            delay(1500)
+                            if (lastStatusAt < requestedAt) requestStatus()
+                        }
+
                         send(SppMessage(MsgId.DEBUG_GET_ALL_DATA, model = _uiState.value.model))
                         send(SppMessage(MsgId.DEBUG_SERIAL_NUMBER, model = _uiState.value.model))
-
-                        refreshJob?.cancel()
-                        startStatusRefresh()
                     }
                     is BluetoothManager.Event.Disconnected -> {
                         currentAddress = null
@@ -496,6 +517,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                             batteryL = null,
                             batteryR = null,
                             batteryCase = null,
+                            batteryStale = true,
                             placementL = PlacementState.Disconnected,
                             placementR = PlacementState.Disconnected,
                             // Interaction state must not outlive the link: stale
@@ -507,7 +529,16 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     }
                     is BluetoothManager.Event.Error -> {
-                        _uiState.value = _uiState.value.copy(connecting = false, connected = false, error = event.message)
+                        // Not every error means the link is down: a malformed
+                        // frame is reported here while the socket is still fine.
+                        // Taking `connected` from the manager keeps a decode
+                        // hiccup from painting the whole UI as disconnected,
+                        // which looked exactly like the earbuds dropping.
+                        _uiState.value = _uiState.value.copy(
+                            connecting = false,
+                            connected = BluetoothManager.isConnected,
+                            error = event.message
+                        )
                     }
                 }
             }
@@ -541,7 +572,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             removeAncEnabledUpdateListener(ancEnabledListener)
             removeFitTestListener(fitTestListener)
         }
-        refreshJob?.cancel()
         getApplication<Application>().unregisterReceiver(bluetoothReceiver)
         val adapter = (getApplication<Application>().getSystemService(Context.BLUETOOTH_SERVICE) as AndroidBluetoothManager).adapter
         a2dpProxy?.let { adapter?.closeProfileProxy(BluetoothProfile.A2DP, it) }
@@ -557,9 +587,15 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 return if (iconKey.startsWith("buds")) "${iconKey}_$side" else if (side == 0) "left_$iconKey" else "right_$iconKey"
             }
 
-            val battL = if (event.placementL != PlacementState.Disconnected) event.batteryL else null
-            val battR = if (event.placementR != PlacementState.Disconnected) event.batteryR else null
-            val caseBatt = if (event.batteryCase in 0..100) event.batteryCase else null
+            // A packet only replaces a level when it actually carries one. The
+            // first status after connecting often arrives before the earbuds
+            // report placement, and nulling the value there made the display
+            // blink out just as it became useful.
+            val previous = _uiState.value
+            val battL = event.batteryL.validLevel(event.placementL, previous.batteryL)
+            val battR = event.batteryR.validLevel(event.placementR, previous.batteryR)
+            val caseBatt = event.batteryCase.takeIf { it in 0..100 } ?: previous.batteryCase
+            lastStatusAt = System.currentTimeMillis()
             
             val leftImg = DeviceId.from(event.earType).toResourceName(0) ?: getFallback(0)
             val rightImg = DeviceId.from(event.earType).toResourceName(1) ?: getFallback(1)
@@ -570,6 +606,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 batteryL = battL,
                 batteryR = battR,
                 batteryCase = caseBatt,
+                batteryStale = false,
                 placementL = event.placementL,
                 placementR = event.placementR,
                 isLeftCharging = event.isLeftCharging,
@@ -580,10 +617,23 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 noiseControlMode = event.noiseControlMode ?: _uiState.value.noiseControlMode
             )
             
-            targetAddress()?.let { addr ->
-                PreferencesStore.setDeviceCaches(addr) {
-                    it["leftImg"] = leftImg
-                    it["rightImg"] = rightImg
+            // 0x60 arrives far more often than the levels change, so the write is
+            // gated on an actual difference instead of touching SharedPreferences
+            // for every packet.
+            if (previous.batteryL != newState.batteryL ||
+                previous.batteryR != newState.batteryR ||
+                previous.batteryCase != newState.batteryCase ||
+                previous.leftImage != leftImg ||
+                previous.rightImage != rightImg
+            ) {
+                targetAddress()?.let { addr ->
+                    PreferencesStore.setDeviceCaches(addr) {
+                        it["battL"] = newState.batteryL?.toString()
+                        it["battR"] = newState.batteryR?.toString()
+                        it["battCase"] = newState.batteryCase?.toString()
+                        it["leftImg"] = leftImg
+                        it["rightImg"] = rightImg
+                    }
                 }
             }
 
@@ -601,9 +651,15 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 return if (iconKey.startsWith("buds")) "${iconKey}_$side" else if (side == 0) "left_$iconKey" else "right_$iconKey"
             }
 
-            val battL = if (event.placementL != PlacementState.Disconnected) event.batteryL else null
-            val battR = if (event.placementR != PlacementState.Disconnected) event.batteryR else null
-            val caseBatt = if (event.batteryCase in 0..100) event.batteryCase else null
+            // A packet only replaces a level when it actually carries one. The
+            // first status after connecting often arrives before the earbuds
+            // report placement, and nulling the value there made the display
+            // blink out just as it became useful.
+            val previous = _uiState.value
+            val battL = event.batteryL.validLevel(event.placementL, previous.batteryL)
+            val battR = event.batteryR.validLevel(event.placementR, previous.batteryR)
+            val caseBatt = event.batteryCase.takeIf { it in 0..100 } ?: previous.batteryCase
+            lastStatusAt = System.currentTimeMillis()
 
             val leftImg = DeviceId.from(event.deviceColorL).toResourceName(0) 
                 ?: DeviceId.from(event.earType).toResourceName(0)
@@ -618,6 +674,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 batteryL = battL,
                 batteryR = battR,
                 batteryCase = caseBatt,
+                batteryStale = false,
                 placementL = event.placementL,
                 placementR = event.placementR,
                 isLeftCharging = event.isLeftCharging,
@@ -663,6 +720,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 val candidate = linkedMapOf<String, String?>()
                 candidate["leftImg"] = newState.leftImage
                 candidate["rightImg"] = newState.rightImage
+                candidate["battL"] = newState.batteryL?.toString()
+                candidate["battR"] = newState.batteryR?.toString()
+                candidate["battCase"] = newState.batteryCase?.toString()
                 candidate["ncMode"] = event.noiseControlMode.ordinal.toString()
                 candidate["eqEnabled"] = event.equalizerEnabled.toString()
                     candidate["eqMode"] = event.equalizerMode.toString()

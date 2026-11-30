@@ -67,6 +67,10 @@ object BluetoothManager {
     @Volatile
     private var model: Models = Models.NULL
 
+    /** MAC of the live connection, so repeat connect() calls can be ignored. */
+    @Volatile
+    private var connectedAddress: String? = null
+
     // Written under socketMutex from connect/disconnect, read by the service
     // and conn-check loops without a lock — so visibility must be guaranteed.
     @Volatile
@@ -113,8 +117,19 @@ object BluetoothManager {
 
         scope.launch {
             socketMutex.withLock {
+                // Three independent callers ask for a connection: the A2DP
+                // receiver and BluetoothProfile listener (the phone
+                // auto-connecting the earbuds) and the background service's
+                // retry loop. Tearing down and re-opening an already healthy
+                // socket made the earbuds appear to drop on their own, and cost
+                // a full reconnect each time.
+                if (isConnected && connectedAddress == macAddress) return@withLock
+
                 try {
-                    disconnectInternal() // clean up any prior connection
+                    // Silent cleanup: this is not a user-visible disconnect, and
+                    // announcing one reset the UI (and cleared the battery) at the
+                    // start of every connection attempt.
+                    disconnectInternal(notify = false)
                     emitEvent(Event.Connecting)
 
                     val adapter = getBluetoothAdapter()
@@ -124,6 +139,7 @@ object BluetoothManager {
                     val sock = connectWithFallback(device, uuid)
                     socket = sock
                     model = targetModel
+                    connectedAddress = macAddress
                     lastDataTime = System.currentTimeMillis()
                     setConnected(true)
                     startServiceCheck()
@@ -182,6 +198,7 @@ object BluetoothManager {
         // started with against this field, so an intentional close must not look
         // like a fault and emit a second Disconnected event.
         socket = null
+        connectedAddress = null
         closing?.closeSafely()
 
         transmitterQueue.clear()
@@ -201,10 +218,15 @@ object BluetoothManager {
         return hadSocket
     }
 
-    private fun disconnectInternal() {
+    /**
+     * @param notify false for the cleanup that precedes a connect attempt: the
+     *   caller is about to emit Connecting, and a Disconnected in between made
+     *   the UI flash "disconnected" and wipe the battery display.
+     */
+    private fun disconnectInternal(notify: Boolean = true) {
         teardownConnection()
         setConnected(false)
-        emitEvent(Event.Disconnected("Disconnected"))
+        if (notify) emitEvent(Event.Disconnected("Disconnected"))
     }
 
     private fun setConnected(v: Boolean) {

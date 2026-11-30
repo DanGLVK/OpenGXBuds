@@ -79,10 +79,21 @@ class BudsConnectionService : Service() {
         return START_STICKY
     }
 
+    /**
+     * Retries while disconnected, backing off after each failed attempt.
+     *
+     * A fixed 30 s interval paged the earbuds even while they sat asleep in
+     * their case: every round woke them, woke the phone's radio, and could
+     * collide with the phone's own auto-connect. Each failed round doubles the
+     * wait up to five minutes, and a successful connection resets it.
+     */
     private suspend fun monitorLoop() {
+        var backoff = FIRST_RETRY_MS
         while (scope.isActive) {
             maybeConnect()
-            delay(30_000)
+            delay(backoff)
+            backoff = if (BluetoothManager.isConnected) FIRST_RETRY_MS
+            else (backoff * 2).coerceAtMost(MAX_RETRY_MS)
         }
     }
 
@@ -176,6 +187,9 @@ class BudsConnectionService : Service() {
     companion object {
         private const val CHANNEL_ID = "buds_connection"
         private const val NOTIFICATION_ID = 1001
+
+        private const val FIRST_RETRY_MS = 30_000L
+        private const val MAX_RETRY_MS = 300_000L
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(

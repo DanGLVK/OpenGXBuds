@@ -217,6 +217,7 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
                     batteryL = state.batteryL,
                     batteryR = state.batteryR,
                     batteryCase = state.batteryCase,
+                    batteryStale = state.batteryStale,
                     isLeftCharging = state.isLeftCharging,
                     isRightCharging = state.isRightCharging,
                     isCaseCharging = state.isCaseCharging,
@@ -398,6 +399,7 @@ fun MainHeader(
     batteryL: Int?,
     batteryR: Int?,
     batteryCase: Int?,
+    batteryStale: Boolean,
     isLeftCharging: Boolean,
     isRightCharging: Boolean,
     isCaseCharging: Boolean,
@@ -513,6 +515,7 @@ fun MainHeader(
                             batteryL = batteryL,
                             batteryR = batteryR,
                             batteryCase = batteryCase,
+                            stale = batteryStale,
                             isLeftCharging = isLeftCharging,
                             isRightCharging = isRightCharging,
                             isCaseCharging = isCaseCharging,
@@ -554,6 +557,7 @@ fun MainHeader(
                         batteryL = batteryL,
                         batteryR = batteryR,
                         batteryCase = batteryCase,
+                        stale = batteryStale,
                         isLeftCharging = isLeftCharging,
                         isRightCharging = isRightCharging,
                         isCaseCharging = isCaseCharging,
@@ -752,6 +756,7 @@ fun MainCombinedContent(
                                 batteryL = state.batteryL,
                                 batteryR = state.batteryR,
                                 batteryCase = state.batteryCase,
+                                stale = state.batteryStale,
                                 isLeftCharging = state.isLeftCharging,
                                 isRightCharging = state.isRightCharging,
                                 isCaseCharging = state.isCaseCharging,
@@ -910,12 +915,14 @@ fun BatteryRow(
     model: com.galaxybuds.client.core.Models,
     connected: Boolean,
     size: androidx.compose.ui.unit.Dp,
-    maxItemsInEachRow: Int = 3
+    maxItemsInEachRow: Int = 3,
+    /** True while the levels are the previous session's, not a fresh packet. */
+    stale: Boolean = false
 ) {
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (connected) 1f else 0.4f),
+            .alpha(if (connected) (if (stale) 0.55f else 1f) else 0.4f),
         horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         maxItemsInEachRow = maxItemsInEachRow
@@ -1110,11 +1117,11 @@ fun NoiseControlCard(
         ) {
             val buttonWidth = (maxWidth - 16.dp) / 3
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-            ) {
+            // No fixed height here: each button draws its label under the tile,
+            // and a 64 dp box clipped that label away completely. The track and
+            // the highlight keep their own 64 dp, so the pill stays aligned with
+            // the icons and the labels sit underneath.
+            Box(modifier = Modifier.fillMaxWidth()) {
                 // Adaptive has no button in this control, so it gets no highlight.
                 // Mapping it to a negative offset previously slid the pill off the
                 // left edge of the card.
