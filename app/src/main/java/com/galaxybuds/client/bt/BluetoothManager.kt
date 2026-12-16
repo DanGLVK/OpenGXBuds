@@ -110,6 +110,29 @@ object BluetoothManager {
     @Volatile
     private var lastKeepAliveSent = 0L
 
+    /**
+     * True while the UI is up and therefore asking the earbuds for data.
+     *
+     * The 45 s watchdog and the 6 s keep-alive only make sense while something
+     * expects packets — the 40 s status refresh in DeviceViewModel is the only
+     * request the earbuds reliably answer. In the background the link is idle,
+     * not dead: enforcing the timeout there closed a healthy socket about a
+     * minute after the screen went off, and the service reconnected every time,
+     * which is what looked like the earbuds dropping on their own.
+     */
+    @Volatile
+    private var expectingData = false
+
+    /** Called from DeviceViewModel.setUiVisible; see [expectingData]. */
+    fun setExpectingData(expecting: Boolean) {
+        if (expecting && !expectingData) {
+            // Grace window: the idle time before the screen came back must not
+            // count against the first request.
+            lastDataTime = System.currentTimeMillis()
+        }
+        expectingData = expecting
+    }
+
     // -------------------------- public API --------------------------
 
     fun connect(macAddress: String, uuid: String, targetModel: Models) {
@@ -295,16 +318,20 @@ object BluetoothManager {
                 // A tight timeout here killed healthy but quiet links: the
                 // earbuds can stay silent through a keep-alive, and 15 s was not
                 // enough for a slow answer. A dead socket is reported by the
-                // reader anyway; this is only the last resort.
-                if (now - lastDataTime > 45_000) {
+                // reader anyway; this is only the last resort, and only while
+                // the UI is actually waiting for packets — an idle background
+                // link is not a dead one.
+                if (expectingData && now - lastDataTime > 45_000) {
                     handleDisconnection("Connection timed out (no data for 45s)")
                     break
                 }
 
                 // Keep-alive: request status only after 6 s of silence — and at
                 // most once per idle window. The 2 s tick used to queue a new
-                // request on every pass, 3 round-trips per idle period.
-                if (now - lastDataTime > 6_000 && now - lastKeepAliveSent > 6_000) {
+                // request on every pass, 3 round-trips per idle period. Only
+                // while the UI is up: with nothing expecting the answer this was
+                // a wakeup every 6 s that the earbuds never replied to.
+                if (expectingData && now - lastDataTime > 6_000 && now - lastKeepAliveSent > 6_000) {
                     lastKeepAliveSent = now
                     send(SppMessage(MsgId.EXTENDED_STATUS_UPDATED, model = model).encode())
                 }

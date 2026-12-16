@@ -273,6 +273,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     fun setUiVisible(visible: Boolean) {
         if (uiVisible == visible) return
         uiVisible = visible
+        // Tells the manager whether a quiet link is idle or actually unruly.
+        BluetoothManager.setExpectingData(visible)
         if (visible) {
             requestStatus()
             startRefreshLoop()
