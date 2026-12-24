@@ -1,6 +1,8 @@
 package com.galaxybuds.client.bt
 
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager as AndroidBluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -42,7 +44,7 @@ object DeviceDiscovery {
             if (model != Models.NULL) {
                 result.add(
                     DiscoveredDevice(
-                        name = device.name ?: device.address,
+                        name = displayName(device) ?: device.address,
                         address = device.address,
                         model = model,
                     ),
@@ -50,5 +52,20 @@ object DeviceDiscovery {
             }
         }
         return result
+    }
+
+    /**
+     * The name the user sees in system Bluetooth settings. A rename made there
+     * updates the alias, not necessarily [BluetoothDevice.getName], so the
+     * alias has to win when it exists.
+     */
+    @SuppressLint("MissingPermission")
+    fun displayName(device: BluetoothDevice): String? {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            device.alias?.takeIf { it.isNotBlank() } ?: device.name
+        } else {
+            device.name
+        }
+        return name?.takeIf { it.isNotBlank() }
     }
 }

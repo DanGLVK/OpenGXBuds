@@ -21,6 +21,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.galaxybuds.client.bt.BluetoothManager
+import com.galaxybuds.client.bt.DeviceDiscovery
 import com.galaxybuds.client.core.MsgId
 import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.core.NoiseControlMode
@@ -76,6 +77,10 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     private val bluetoothReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val action = intent.action
+            if (action == BluetoothDevice.ACTION_NAME_CHANGED || action == ACTION_ALIAS_CHANGED) {
+                refreshSelectedDeviceName()
+                return
+            }
             val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
             } else {
@@ -101,6 +106,37 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Re-reads the selected earbuds' current system name (alias first) and
+     * updates the stored name, device cache and UI if it was renamed.
+     */
+    @SuppressLint("MissingPermission")
+    fun refreshSelectedDeviceName() {
+        val address = PreferencesStore.deviceAddress ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(
+                getApplication(),
+                Manifest.permission.BLUETOOTH_CONNECT
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val liveName = try {
+            val adapter = (getApplication<Application>().getSystemService(Context.BLUETOOTH_SERVICE)
+                as AndroidBluetoothManager).adapter
+            adapter?.getRemoteDevice(address)?.let { DeviceDiscovery.displayName(it) }
+        } catch (_: SecurityException) {
+            null
+        } ?: return
+
+        if (PreferencesStore.deviceName != liveName) {
+            PreferencesStore.deviceName = liveName
+            PreferencesStore.setDeviceCache(address, "name", liveName)
+        }
+        if (_uiState.value.deviceName != liveName) {
+            _uiState.value = _uiState.value.copy(deviceName = liveName)
         }
     }
 
@@ -276,6 +312,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         // Tells the manager whether a quiet link is idle or actually unruly.
         BluetoothManager.setExpectingData(visible)
         if (visible) {
+            refreshSelectedDeviceName()
             requestStatus()
             startRefreshLoop()
         } else {
@@ -334,6 +371,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     private companion object {
         /** Retention cap for the history table. */
         const val HISTORY_ROW_LIMIT = 2000
+
+        /** Fired when the user renames a bonded device in system settings. */
+        const val ACTION_ALIAS_CHANGED = "android.bluetooth.device.action.ALIAS_CHANGED"
     }
 
     private fun loadInitialState(): UiState {
@@ -502,6 +542,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val filter = IntentFilter().apply {
             addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
             addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_NAME_CHANGED)
+            addAction(ACTION_ALIAS_CHANGED)
         }
         application.registerReceiver(bluetoothReceiver, filter)
 
@@ -876,15 +918,31 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(model)
         BluetoothManager.connect(address, spec?.serviceUuid ?: Uuids.SPP_STANDARD, model)
         
-        // Update cache with the name provided during connection (likely from Bluetooth name)
-        if (name != null) {
-            PreferencesStore.setDeviceCache(address, "name", name)
+        // Prefer the live system name; a rename after setup used to stay stuck
+        // on the old cached name passed in here.
+        val liveName = runCatching {
+            val adapter = (getApplication<Application>().getSystemService(Context.BLUETOOTH_SERVICE)
+                as AndroidBluetoothManager).adapter
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(
+                    getApplication(),
+                    Manifest.permission.BLUETOOTH_CONNECT
+                ) != PackageManager.PERMISSION_GRANTED
+            ) null
+            else adapter?.getRemoteDevice(address)?.let { DeviceDiscovery.displayName(it) }
+        }.getOrNull()
+        val resolvedName = liveName ?: name
+        if (liveName != null && PreferencesStore.deviceName != liveName) {
+            PreferencesStore.deviceName = liveName
+        }
+        if (resolvedName != null) {
+            PreferencesStore.setDeviceCache(address, "name", resolvedName)
         }
 
         // Load cached device info
         _uiState.value = _uiState.value.copy(
             model = model, 
-            deviceName = name ?: PreferencesStore.getDeviceCache(address, "name"),
+            deviceName = resolvedName ?: PreferencesStore.getDeviceCache(address, "name"),
             serialLeft = PreferencesStore.getDeviceCache(address, "serialL"),
             serialRight = PreferencesStore.getDeviceCache(address, "serialR"),
             hardwareVersion = PreferencesStore.getDeviceCache(address, "hwRev"),
