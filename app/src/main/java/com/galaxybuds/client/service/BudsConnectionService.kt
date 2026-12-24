@@ -1,11 +1,19 @@
 package com.galaxybuds.client.service
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -45,11 +53,88 @@ class BudsConnectionService : Service() {
     private var eventsJob: Job? = null
     private var monitorJob: Job? = null
 
+    private var a2dpProxy: BluetoothA2dp? = null
+    private var headsetProxy: BluetoothHeadset? = null
+
+    /**
+     * The earbuds are "owned" by this phone only while an audio profile (A2DP
+     * or headset) is connected to it. If they are paired or playing on another
+     * host (a PC, for example), opening RFCOMM from here would be the very
+     * thing that pulls them away from that host.
+     */
+    private val profileListener = object : BluetoothProfile.ServiceListener {
+        override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
+            when (profile) {
+                BluetoothProfile.A2DP -> a2dpProxy = proxy as? BluetoothA2dp
+                BluetoothProfile.HEADSET -> headsetProxy = proxy as? BluetoothHeadset
+            }
+            maybeConnect()
+        }
+
+        override fun onServiceDisconnected(profile: Int) {
+            when (profile) {
+                BluetoothProfile.A2DP -> a2dpProxy = null
+                BluetoothProfile.HEADSET -> headsetProxy = null
+            }
+        }
+    }
+
+    private val profileReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+            } ?: return
+            if (device.address != PreferencesStore.deviceAddress) return
+
+            val state = intent.getIntExtra(
+                BluetoothProfile.EXTRA_STATE,
+                BluetoothProfile.STATE_DISCONNECTED
+            )
+            if (state == BluetoothProfile.STATE_CONNECTED) maybeConnect()
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        val filter = IntentFilter().apply {
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+        }
+        ContextCompat.registerReceiver(
+            this,
+            profileReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        requestProfileProxies()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestProfileProxies() {
+        if (!hasConnectPermission()) return
+        val adapter = (getSystemService(BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager).adapter
+            ?: return
+        adapter.getProfileProxy(this, profileListener, BluetoothProfile.A2DP)
+        adapter.getProfileProxy(this, profileListener, BluetoothProfile.HEADSET)
+    }
+
+    private fun hasConnectPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+
+    @SuppressLint("MissingPermission")
+    private fun isConnectedToThisPhone(address: String): Boolean {
+        if (!hasConnectPermission()) return false
+        val a2dp = a2dpProxy?.connectedDevices?.any { it.address == address } == true
+        val headset = headsetProxy?.connectedDevices?.any { it.address == address } == true
+        return a2dp || headset
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -82,10 +167,11 @@ class BudsConnectionService : Service() {
     /**
      * Retries while disconnected, backing off after each failed attempt.
      *
-     * A fixed 30 s interval paged the earbuds even while they sat asleep in
-     * their case: every round woke them, woke the phone's radio, and could
-     * collide with the phone's own auto-connect. Each failed round doubles the
-     * wait up to five minutes, and a successful connection resets it.
+     * Only retries while the earbuds are connected to this phone's audio
+     * profile. Without that guard the periodic RFCOMM attempt (backing off to
+     * every five minutes) pulled the earbuds away from whichever other host
+     * was using them, such as a PC. When the phone does connect, the profile
+     * receiver retries immediately instead of waiting for the next tick.
      */
     private suspend fun monitorLoop() {
         var backoff = FIRST_RETRY_MS
@@ -107,12 +193,13 @@ class BudsConnectionService : Service() {
             return
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
+        if (!hasConnectPermission()) {
             return // permission is typically granted after opening the app again
         }
+
+        // Passive connection rule: never open RFCOMM while the earbuds are
+        // connected to another host. Wait until this phone owns an audio link.
+        if (!isConnectedToThisPhone(address)) return
 
         val model = Models.entries.firstOrNull { it.name == modelName } ?: return
         BluetoothManager.connect(
@@ -179,8 +266,20 @@ class BudsConnectionService : Service() {
         }
     }
 
+    @SuppressLint("MissingPermission")
     override fun onDestroy() {
         scope.cancel()
+        try {
+            unregisterReceiver(profileReceiver)
+        } catch (_: IllegalArgumentException) {
+        }
+        if (hasConnectPermission()) {
+            val adapter = (getSystemService(BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager).adapter
+            a2dpProxy?.let { adapter?.closeProfileProxy(BluetoothProfile.A2DP, it) }
+            headsetProxy?.let { adapter?.closeProfileProxy(BluetoothProfile.HEADSET, it) }
+        }
+        a2dpProxy = null
+        headsetProxy = null
         super.onDestroy()
     }
 
