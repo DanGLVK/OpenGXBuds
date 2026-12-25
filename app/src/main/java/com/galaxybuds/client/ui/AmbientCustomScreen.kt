@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.galaxybuds.client.R
 import com.galaxybuds.client.device.DeviceSpecHelper
+import com.galaxybuds.client.device.Features
 import com.galaxybuds.client.state.DeviceViewModel
 import kotlin.math.roundToInt
 
@@ -44,12 +45,20 @@ fun AmbientCustomScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val spec = DeviceSpecHelper.findByModel(state.model)
-    val maxVol = spec?.maximumAmbientVolume?.toFloat() ?: 4f
+    val supportsAmbientCustomize = spec?.supports(Features.AmbientCustomize) == true
+    val maxVol = (spec?.maximumLeftRightAmbientVolume() ?: 2).toFloat()
+    val maxVolInt = maxVol.toInt()
 
     // Local state for smooth slider movement without Bluetooth lag
-    var localVolL by remember(state.ambientCustomVolL) { mutableFloatStateOf(state.ambientCustomVolL.toFloat()) }
-    var localVolR by remember(state.ambientCustomVolR) { mutableFloatStateOf(state.ambientCustomVolR.toFloat()) }
-    var localTone by remember(state.ambientCustomTone) { mutableFloatStateOf(state.ambientCustomTone.toFloat()) }
+    var localVolL by remember(state.ambientCustomVolL, maxVolInt) {
+        mutableFloatStateOf(state.ambientCustomVolL.coerceIn(0, maxVolInt).toFloat())
+    }
+    var localVolR by remember(state.ambientCustomVolR, maxVolInt) {
+        mutableFloatStateOf(state.ambientCustomVolR.coerceIn(0, maxVolInt).toFloat())
+    }
+    var localTone by remember(state.ambientCustomTone) {
+        mutableFloatStateOf(state.ambientCustomTone.coerceIn(0, 4).toFloat())
+    }
 
     Scaffold(
         contentWindowInsets = BodyWindowInsets,
@@ -70,105 +79,107 @@ fun AmbientCustomScreen(
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
         ) {
-            Spacer(Modifier.height(16.dp))
+            if (supportsAmbientCustomize) {
+                Spacer(Modifier.height(16.dp))
             
-            SettingsGroup {
-                SettingRow(
-                    title = stringResource(R.string.enabled),
-                    hasSwitch = true,
-                    checked = state.ambientCustomEnabled,
-                    onCheckedChange = { 
-                        viewModel.setAmbientCustom(it, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt()) 
-                    },
-                    onClick = {}
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            SettingsGroup(enabled = state.ambientCustomEnabled) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.ambient_volume),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    
-                    Spacer(Modifier.height(16.dp))
-                    
-                    Text(
-                        text = stringResource(R.string.left), 
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Slider(
-                        value = localVolL,
-                        onValueChange = { localVolL = it },
-                        onValueChangeFinished = {
-                            viewModel.setAmbientCustom(state.ambientCustomEnabled, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt())
+                SettingsGroup {
+                    SettingRow(
+                        title = stringResource(R.string.enabled),
+                        hasSwitch = true,
+                        checked = state.ambientCustomEnabled,
+                        onCheckedChange = { 
+                            viewModel.setAmbientCustom(it, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt()) 
                         },
-                        valueRange = 0f..maxVol,
-                        steps = maxVol.toInt() - 1,
-                        enabled = state.ambientCustomEnabled,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    
-                    Spacer(Modifier.height(8.dp))
-                    
-                    Text(
-                        text = stringResource(R.string.right), 
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Slider(
-                        value = localVolR,
-                        onValueChange = { localVolR = it },
-                        onValueChangeFinished = {
-                            viewModel.setAmbientCustom(state.ambientCustomEnabled, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt())
-                        },
-                        valueRange = 0f..maxVol,
-                        steps = maxVol.toInt() - 1,
-                        enabled = state.ambientCustomEnabled,
-                        modifier = Modifier.fillMaxWidth()
+                        onClick = {}
                     )
                 }
-            }
 
-            Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(16.dp))
 
-            SettingsGroup(enabled = state.ambientCustomEnabled) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.ambient_tone),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Slider(
-                        value = localTone,
-                        onValueChange = { localTone = it },
-                        onValueChangeFinished = {
-                            viewModel.setAmbientCustom(state.ambientCustomEnabled, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt())
-                        },
-                        valueRange = 0f..4f,
-                        steps = 3,
-                        enabled = state.ambientCustomEnabled,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                SettingsGroup(enabled = state.ambientCustomEnabled) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = stringResource(R.string.soft), 
-                            style = MaterialTheme.typography.labelSmall, 
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
+                            text = stringResource(R.string.ambient_volume),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
+                    
+                        Spacer(Modifier.height(16.dp))
+                    
                         Text(
-                            text = stringResource(R.string.clear), 
-                            style = MaterialTheme.typography.labelSmall, 
+                            text = stringResource(R.string.left), 
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        Slider(
+                            value = localVolL,
+                            onValueChange = { localVolL = it },
+                            onValueChangeFinished = {
+                                viewModel.setAmbientCustom(state.ambientCustomEnabled, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt())
+                            },
+                            valueRange = 0f..maxVol,
+                            steps = (maxVolInt - 1).coerceAtLeast(0),
+                            enabled = state.ambientCustomEnabled,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    
+                        Spacer(Modifier.height(8.dp))
+                    
+                        Text(
+                            text = stringResource(R.string.right), 
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Slider(
+                            value = localVolR,
+                            onValueChange = { localVolR = it },
+                            onValueChangeFinished = {
+                                viewModel.setAmbientCustom(state.ambientCustomEnabled, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt())
+                            },
+                            valueRange = 0f..maxVol,
+                            steps = (maxVolInt - 1).coerceAtLeast(0),
+                            enabled = state.ambientCustomEnabled,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                SettingsGroup(enabled = state.ambientCustomEnabled) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.ambient_tone),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Slider(
+                            value = localTone,
+                            onValueChange = { localTone = it },
+                            onValueChangeFinished = {
+                                viewModel.setAmbientCustom(state.ambientCustomEnabled, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt())
+                            },
+                            valueRange = 0f..4f,
+                            steps = 3,
+                            enabled = state.ambientCustomEnabled,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = stringResource(R.string.soft), 
+                                style = MaterialTheme.typography.labelSmall, 
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = stringResource(R.string.clear), 
+                                style = MaterialTheme.typography.labelSmall, 
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }

@@ -520,6 +520,7 @@ object Buds4ProDeviceSpec : DeviceSpec {
         Features.Anc to null,
         Features.AmbientSidetone to null,
         Features.AmbientCustomize to null,
+        Features.AmbientVoiceBoost to null,
         Features.NoiseControlsWithOneEarbud to null,
         Features.DebugSku to null,
         Features.AdvancedTouchLock to null,

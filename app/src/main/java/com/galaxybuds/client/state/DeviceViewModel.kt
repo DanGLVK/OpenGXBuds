@@ -1135,25 +1135,31 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setAmbientCustom(enabled: Boolean, volL: Int, volR: Int, tone: Int) {
+        val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(_uiState.value.model)
+        if (spec?.supports(Features.AmbientCustomize) != true) return
+        val maxVol = spec.maximumLeftRightAmbientVolume()
+        val clampedL = volL.coerceIn(0, maxVol)
+        val clampedR = volR.coerceIn(0, maxVol)
+        val clampedTone = tone.coerceIn(0, 4)
         val encoder = com.galaxybuds.client.protocol.encoders.CustomizeAmbientEncoder()
         encoder.targetModel = _uiState.value.model
         encoder.isEnabled = enabled
-        encoder.ambientVolumeLeft = volL.toByte()
-        encoder.ambientVolumeRight = volR.toByte()
-        encoder.ambientTone = tone.toByte()
+        encoder.ambientVolumeLeft = clampedL.toByte()
+        encoder.ambientVolumeRight = clampedR.toByte()
+        encoder.ambientTone = clampedTone.toByte()
         send(encoder.encode())
         _uiState.value = _uiState.value.copy(
             ambientCustomEnabled = enabled,
-            ambientCustomVolL = volL,
-            ambientCustomVolR = volR,
-            ambientCustomTone = tone
+            ambientCustomVolL = clampedL,
+            ambientCustomVolR = clampedR,
+            ambientCustomTone = clampedTone
         )
         targetAddress()?.let { addr ->
             PreferencesStore.setDeviceCaches(addr) {
                 it["ambCustEnabled"] = enabled.toString()
-                it["ambCustVolL"] = volL.toString()
-                it["ambCustVolR"] = volR.toString()
-                it["ambCustTone"] = tone.toString()
+                it["ambCustVolL"] = clampedL.toString()
+                it["ambCustVolR"] = clampedR.toString()
+                it["ambCustTone"] = clampedTone.toString()
             }
         }
     }

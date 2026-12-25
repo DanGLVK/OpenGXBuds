@@ -29,6 +29,7 @@ enum class Features {
     SpatialSensor,
     AmbientCustomize,
     AmbientCustomizeLegacy,
+    AmbientVoiceBoost,
     NoiseControlsWithOneEarbud,
     AncNoiseReductionLevels,
     AdvancedTouchLock,
@@ -97,6 +98,17 @@ interface DeviceSpec {
 
     fun maximumAmbientVolumeWithExtraLoud(extraLoudEnabled: Boolean): Int =
         if (extraLoudEnabled && supports(Features.AmbientExtraLoud)) 5 else maximumAmbientVolume
+
+    /**
+     * Maximum for the per-side custom ambient volume sliders. Mirrors
+     * AmbientCustomizePageViewModel.MaximumLeftRightAmbientSoundVolume upstream:
+     * 4 for legacy/voice-boost/extra-loud devices, 2 otherwise (including Buds Core).
+     */
+    fun maximumLeftRightAmbientVolume(extraLoudEnabled: Boolean = false): Int =
+        if (supports(Features.AmbientCustomizeLegacy) ||
+            supports(Features.AmbientVoiceBoost) ||
+            (extraLoudEnabled && supports(Features.AmbientExtraLoud))
+        ) 4 else 2
 
     val optionSummary: OptionSummary get() = OptionSummary()
 }

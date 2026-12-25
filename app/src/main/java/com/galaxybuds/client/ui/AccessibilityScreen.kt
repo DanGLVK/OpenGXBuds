@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.galaxybuds.client.R
+import com.galaxybuds.client.device.DeviceSpecHelper
+import com.galaxybuds.client.device.Features
 import com.galaxybuds.client.state.DeviceViewModel
 import kotlin.math.roundToInt
 
@@ -44,6 +46,8 @@ fun AccessibilityScreen(
     viewModel: DeviceViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val spec = DeviceSpecHelper.findByModel(state.model)
+    val supportsAmbientCustomize = spec?.supports(Features.AmbientCustomize) == true
     
     // Local state for smooth movement
     var localBalance by remember(state.soundBalance) { mutableFloatStateOf(state.soundBalance.toFloat()) }
@@ -121,17 +125,19 @@ fun AccessibilityScreen(
                     onClick = onNoiseControlsOneEarbudClick,
                     showVerticalDivider = true
                 )
-                HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                SettingRow(
-                    title = stringResource(R.string.ambient_enhancements),
-                    hasSwitch = true,
-                    checked = state.ambientCustomEnabled,
-                    onCheckedChange = { 
-                        viewModel.setAmbientCustom(it, state.ambientCustomVolL, state.ambientCustomVolR, state.ambientCustomTone) 
-                    },
-                    onClick = onAmbientEnhancementsClick,
-                    showVerticalDivider = true
-                )
+                if (supportsAmbientCustomize) {
+                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
+                    SettingRow(
+                        title = stringResource(R.string.ambient_enhancements),
+                        hasSwitch = true,
+                        checked = state.ambientCustomEnabled,
+                        onCheckedChange = { 
+                            viewModel.setAmbientCustom(it, state.ambientCustomVolL, state.ambientCustomVolR, state.ambientCustomTone) 
+                        },
+                        onClick = onAmbientEnhancementsClick,
+                        showVerticalDivider = true
+                    )
+                }
             }
             
             Spacer(Modifier.height(16.dp))
