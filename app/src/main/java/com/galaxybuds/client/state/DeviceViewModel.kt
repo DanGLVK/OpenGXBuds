@@ -442,9 +442,14 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             val hw = data.hardwareVersion
             val sw = data.softwareVersion
 
+            // Buds Core (and occasionally other models) returns 0 for the
+            // thermistor fields when it has no temperature reading; keep the
+            // last real value instead of displaying a bogus 0 °C.
+            val tempL = data.leftThermistor.takeIf { it > 0.0 } ?: _uiState.value.leftTemp
+            val tempR = data.rightThermistor.takeIf { it > 0.0 } ?: _uiState.value.rightTemp
             _uiState.value = _uiState.value.copy(
-                leftTemp = data.leftThermistor,
-                rightTemp = data.rightThermistor,
+                leftTemp = tempL,
+                rightTemp = tempR,
                 hardwareVersion = hw ?: _uiState.value.hardwareVersion,
                 softwareVersion = sw ?: _uiState.value.softwareVersion
             )
