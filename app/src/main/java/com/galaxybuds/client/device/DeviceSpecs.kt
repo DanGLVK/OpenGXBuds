@@ -292,9 +292,11 @@ object BudsCoreDeviceSpec : DeviceSpec {
         Features.Anc to null,
         Features.AncNoiseReductionLevels to null,
         Features.AmbientSidetone to null,
-        // Buds Core's Galaxy Wearable accessibility menu only exposes sound
-        // balance and one-earbud noise controls; unlike Buds FE it has no
-        // "Customize ambient sound" controls, and 0x82 is ignored by the buds.
+        // The official Core manager (pianomgr) lists CUSTOMIZED_AMBIENT_SOUND
+        // as supported, parses the customize-ambient status fields, and sends
+        // CUSTOMIZE_AMBIENT_SOUND (0x82) with a six-byte payload. Keep the UI,
+        // but encode the extra voice-boost/noise-reduction bytes for Core.
+        Features.AmbientCustomize to null,
         Features.NoiseControlsWithOneEarbud to null,
         Features.DebugSku to null,
         Features.AdvancedTouchLock to null,

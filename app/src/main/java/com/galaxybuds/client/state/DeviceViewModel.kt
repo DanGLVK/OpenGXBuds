@@ -240,6 +240,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val ambientCustomVolL: Int = 0,
         val ambientCustomVolR: Int = 0,
         val ambientCustomTone: Int = 0,
+        val ambientCustomVoiceBoost: Boolean = false,
+        val ambientCustomNoiseReductionLevel: Int = 0,
         val isSearching: Boolean = false,
         val isLeftMuted: Boolean = false,
         val isRightMuted: Boolean = false,
@@ -409,6 +411,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 ambientCustomVolL = PreferencesStore.getDeviceCache(address, "ambCustVolL")?.toIntOrNull() ?: 0,
                 ambientCustomVolR = PreferencesStore.getDeviceCache(address, "ambCustVolR")?.toIntOrNull() ?: 0,
                 ambientCustomTone = PreferencesStore.getDeviceCache(address, "ambCustTone")?.toIntOrNull() ?: 0,
+                ambientCustomVoiceBoost = PreferencesStore.getDeviceCache(address, "ambCustVoiceBoost")?.toBoolean() ?: false,
+                ambientCustomNoiseReductionLevel = PreferencesStore.getDeviceCache(address, "ambCustNoiseRedLevel")?.toIntOrNull() ?: 0,
                 touchpadOptionL = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchL") },
                 touchpadOptionR = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchR") },
                 customActionL = CustomActionStore.load(address, true),
@@ -796,6 +800,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 ambientCustomVolL = event.ambientCustomVolumeLeft,
                 ambientCustomVolR = event.ambientCustomVolumeRight,
                 ambientCustomTone = event.ambientCustomSoundTone,
+                ambientCustomVoiceBoost = event.customizeConversationBoost,
+                ambientCustomNoiseReductionLevel = event.customizeNoiseReductionLevel,
                 leftImage = leftImg,
                 rightImage = rightImg,
             )
@@ -820,6 +826,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     candidate["ambCustVolL"] = event.ambientCustomVolumeLeft.toString()
                     candidate["ambCustVolR"] = event.ambientCustomVolumeRight.toString()
                     candidate["ambCustTone"] = event.ambientCustomSoundTone.toString()
+                    candidate["ambCustVoiceBoost"] = event.customizeConversationBoost.toString()
+                    candidate["ambCustNoiseRedLevel"] = event.customizeNoiseReductionLevel.toString()
                     event.touchpadOptionL?.let { candidate["touchL"] = it.name }
                     event.touchpadOptionR?.let { candidate["touchR"] = it.name }
                     candidate["tapOn"] = event.singleTapOn.toString()
@@ -976,6 +984,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             ambientCustomVolL = PreferencesStore.getDeviceCache(address, "ambCustVolL")?.toIntOrNull() ?: 0,
             ambientCustomVolR = PreferencesStore.getDeviceCache(address, "ambCustVolR")?.toIntOrNull() ?: 0,
             ambientCustomTone = PreferencesStore.getDeviceCache(address, "ambCustTone")?.toIntOrNull() ?: 0,
+            ambientCustomVoiceBoost = PreferencesStore.getDeviceCache(address, "ambCustVoiceBoost")?.toBoolean() ?: false,
+            ambientCustomNoiseReductionLevel = PreferencesStore.getDeviceCache(address, "ambCustNoiseRedLevel")?.toIntOrNull() ?: 0,
             touchpadOptionL = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchL") },
             touchpadOptionR = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchR") },
             customActionL = CustomActionStore.load(address, true),
@@ -1160,6 +1170,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         encoder.ambientVolumeLeft = clampedL.toByte()
         encoder.ambientVolumeRight = clampedR.toByte()
         encoder.ambientTone = clampedTone.toByte()
+        val current = _uiState.value
+        encoder.voiceBoost = if (current.ambientCustomVoiceBoost) 1 else 0
+        encoder.noiseReductionLevel = current.ambientCustomNoiseReductionLevel.toByte()
         send(encoder.encode())
         _uiState.value = _uiState.value.copy(
             ambientCustomEnabled = enabled,
