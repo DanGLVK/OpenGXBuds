@@ -292,7 +292,9 @@ object BudsCoreDeviceSpec : DeviceSpec {
         Features.Anc to null,
         Features.AncNoiseReductionLevels to null,
         Features.AmbientSidetone to null,
-        Features.AmbientCustomize to null,
+        // Buds Core's Galaxy Wearable accessibility menu only exposes sound
+        // balance and one-earbud noise controls; unlike Buds FE it has no
+        // "Customize ambient sound" controls, and 0x82 is ignored by the buds.
         Features.NoiseControlsWithOneEarbud to null,
         Features.DebugSku to null,
         Features.AdvancedTouchLock to null,

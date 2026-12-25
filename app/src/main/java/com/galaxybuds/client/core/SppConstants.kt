@@ -89,23 +89,27 @@ data class BatterySpecs(
     val caseRatedCurrent: String
 )
 
-enum class Models(val displayName: String, val fwPattern: String, val iconResourceKey: String, val batterySpecs: BatterySpecs) {
+enum class Models(
+    val displayName: String,
+    val fwPattern: String,
+    val iconResourceKey: String,
+    val batterySpecs: BatterySpecs,
+    val buildPrefix: String = fwPattern
+) {
     NULL("Unknown", "", "pro", BatterySpecs(0, 0, "0A", 0, 0, "0A")),
     Buds("Galaxy Buds", "R170", "buds", BatterySpecs(58, 58, "DC 5V; 0,1A", 252, 252, "DC 5V; 0,4A")),
     BudsPlus("Galaxy Buds+", "R175", "budsplus", BatterySpecs(85, 85, "DC 5V; 0,16A", 270, 270, "DC 5V; 0,6A")),
     BudsLive("Galaxy Buds Live", "R180", "live", BatterySpecs(60, 60, "DC 5V; 0,12A", 472, 472, "DC 5V; 0,5A")),
     BudsPro("Galaxy Buds Pro", "R190", "pro", BatterySpecs(61, 61, "DC 5V; 0,12A", 472, 472, "DC 5V; 0,5A")),
     Buds2("Galaxy Buds2", "R177", "buds2", BatterySpecs(61, 61, "DC 5V; 0,12A", 472, 472, "DC 5V; 0,5A")),
-    BudsCore("Galaxy Buds Core", "R300", "buds2", BatterySpecs(65, 65, "DC 5V; 0,2A", 500, 500, "DC 5V; 0,9A")),
+    BudsCore("Galaxy Buds Core", "SM-R410", "buds2", BatterySpecs(65, 65, "DC 5V; 0,2A", 500, 500, "DC 5V; 0,9A"), "R410"),
     Buds2Pro("Galaxy Buds2 Pro", "R510", "buds2pro", BatterySpecs(58, 58, "DC 5V; 0,2A", 500, 500, "DC 5V; 0,9A")),
     BudsFe("Galaxy Buds FE", "R400", "budsfe", BatterySpecs(60, 60, "DC 5V; 0,2A", 479, 479, "DC 5V; 0,9A")),
     Buds3("Galaxy Buds3", "R530", "buds3", BatterySpecs(45, 45, "DC 5V; 0,12A", 515, 515, "DC 5V; 0,5A")),
     Buds3Pro("Galaxy Buds3 Pro", "R630", "buds3pro", BatterySpecs(53, 53, "DC 5V; 0,2A", 515, 515, "DC 5V; 0,9A")),
     Buds3Fe("Galaxy Buds3 FE", "R420", "buds3fe", BatterySpecs(60, 60, "DC 5V; 0,2A", 479, 479, "DC 5V; 0,9A")),
-    Buds4("Galaxy Buds4", "SM-R540", "buds4", BatterySpecs(45, 45, "DC 5V; 0,12A", 515, 515, "DC 5V; 0,5A")),
-    Buds4Pro("Galaxy Buds4 Pro", "SM-R640", "buds4pro", BatterySpecs(53, 53, "DC 5V; 0,2A", 515, 515, "DC 5V; 0,9A"));
-
-    val buildPrefix: String get() = fwPattern
+    Buds4("Galaxy Buds4", "SM-R540", "buds4", BatterySpecs(45, 45, "DC 5V; 0,12A", 515, 515, "DC 5V; 0,5A"), "R540"),
+    Buds4Pro("Galaxy Buds4 Pro", "SM-R640", "buds4pro", BatterySpecs(53, 53, "DC 5V; 0,2A", 515, 515, "DC 5V; 0,9A"), "R640");
 
     companion object {
         /**
