@@ -20,10 +20,10 @@ class CustomizeAmbientEncoder : BaseMessageEncoder() {
         stream.add(ambientVolumeLeft)
         stream.add(ambientVolumeRight)
         stream.add(ambientTone)
-        // Samsung's official Buds Core manager (C0543g) always sends six
-        // bytes: on, left, right, tone, conversation boost, noise reduction.
-        // A four-byte request is ignored by Core firmware.
-        if (targetModel == Models.BudsCore || targetModel == Models.Buds4Pro) {
+        // Buds4 Pro uses the six-byte form: on, left, right, tone,
+        // conversation boost, noise reduction (upstream and Samsung's R640
+        // encoder). Other models take the four-byte form.
+        if (targetModel == Models.Buds4Pro) {
             stream.add(voiceBoost)
             stream.add(noiseReductionLevel)
         }

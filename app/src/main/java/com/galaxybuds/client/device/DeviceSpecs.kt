@@ -292,11 +292,12 @@ object BudsCoreDeviceSpec : DeviceSpec {
         Features.Anc to null,
         Features.AncNoiseReductionLevels to null,
         Features.AmbientSidetone to null,
-        // The official Core manager (pianomgr) lists CUSTOMIZED_AMBIENT_SOUND
-        // as supported, parses the customize-ambient status fields, and sends
-        // CUSTOMIZE_AMBIENT_SOUND (0x82) with a six-byte payload. Keep the UI,
-        // but encode the extra voice-boost/noise-reduction bytes for Core.
-        Features.AmbientCustomize to null,
+        // Although the official Core manager's feature list mentions
+        // CUSTOMIZED_AMBIENT_SOUND and shares the 0x82 encoder, none of its
+        // reachable UI exposes ambient customization (the extra-high/ambient
+        // screen is gated off and layout_customize_sound does not exist).
+        // Real Buds Core ignores 0x82 with both four- and six-byte payloads,
+        // so hide the UI.
         Features.NoiseControlsWithOneEarbud to null,
         Features.DebugSku to null,
         Features.AdvancedTouchLock to null,
