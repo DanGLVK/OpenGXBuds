@@ -36,6 +36,7 @@ import com.galaxybuds.client.protocol.decoders.FitTestDecoder
 import com.galaxybuds.client.protocol.decoders.MuteUpdateDecoder
 import com.galaxybuds.client.protocol.decoders.NoiseControlUpdateDecoder
 import com.galaxybuds.client.protocol.encoders.LockTouchpadEncoder
+import com.galaxybuds.client.protocol.encoders.ManagerInfoEncoder
 import com.galaxybuds.client.protocol.encoders.SetEqualizerEncoder
 import com.galaxybuds.client.core.TouchOption
 import com.galaxybuds.client.core.PlacementState
@@ -836,7 +837,19 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             }
             _uiState.value = newState
             recordHistory(event)
+            // Reply to EXTENDED_STATUS_UPDATED with MANAGER_INFO (0x88), as
+            // both Samsung's Core manager and upstream GalaxyBudsClient do.
+            // Without this handshake some firmware (observed with Buds Core)
+            // ignores later DEBUG_GET_ALL_DATA requests, leaving temperatures
+            // blank.
+            sendManagerInfo(detectedModel)
         }
+    }
+
+    private fun sendManagerInfo(model: Models) {
+        val encoder = ManagerInfoEncoder()
+        encoder.targetModel = model
+        send(encoder.encode())
     }
 
     /**
@@ -1297,7 +1310,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun refreshAboutData() {
-        send(SppMessage(MsgId.DEBUG_GET_ALL_DATA, model = _uiState.value.model))
-        send(SppMessage(MsgId.DEBUG_SERIAL_NUMBER, model = _uiState.value.model))
+        val model = _uiState.value.model
+        sendManagerInfo(model)
+        send(SppMessage(MsgId.DEBUG_GET_ALL_DATA, model = model))
+        send(SppMessage(MsgId.DEBUG_SERIAL_NUMBER, model = model))
     }
 }
