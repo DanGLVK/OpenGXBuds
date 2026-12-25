@@ -242,7 +242,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val ambientCustomTone: Int = 0,
         val ambientCustomVoiceBoost: Boolean = false,
         val ambientCustomNoiseReductionLevel: Int = 0,
-        val ambientSoundVolume: Int = 0,
         val isSearching: Boolean = false,
         val isLeftMuted: Boolean = false,
         val isRightMuted: Boolean = false,
@@ -414,7 +413,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 ambientCustomTone = PreferencesStore.getDeviceCache(address, "ambCustTone")?.toIntOrNull() ?: 0,
                 ambientCustomVoiceBoost = PreferencesStore.getDeviceCache(address, "ambCustVoiceBoost")?.toBoolean() ?: false,
                 ambientCustomNoiseReductionLevel = PreferencesStore.getDeviceCache(address, "ambCustNoiseRedLevel")?.toIntOrNull() ?: 0,
-                ambientSoundVolume = PreferencesStore.getDeviceCache(address, "ambVolume")?.toIntOrNull() ?: 0,
                 touchpadOptionL = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchL") },
                 touchpadOptionR = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchR") },
                 customActionL = CustomActionStore.load(address, true),
@@ -809,7 +807,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 ambientCustomTone = event.ambientCustomSoundTone,
                 ambientCustomVoiceBoost = event.customizeConversationBoost,
                 ambientCustomNoiseReductionLevel = event.customizeNoiseReductionLevel,
-                ambientSoundVolume = event.ambientSoundVolume,
                 leftImage = leftImg,
                 rightImage = rightImg,
             )
@@ -836,7 +833,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     candidate["ambCustTone"] = event.ambientCustomSoundTone.toString()
                     candidate["ambCustVoiceBoost"] = event.customizeConversationBoost.toString()
                     candidate["ambCustNoiseRedLevel"] = event.customizeNoiseReductionLevel.toString()
-                    candidate["ambVolume"] = event.ambientSoundVolume.toString()
                     event.touchpadOptionL?.let { candidate["touchL"] = it.name }
                     event.touchpadOptionR?.let { candidate["touchR"] = it.name }
                     candidate["tapOn"] = event.singleTapOn.toString()
@@ -995,7 +991,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             ambientCustomTone = PreferencesStore.getDeviceCache(address, "ambCustTone")?.toIntOrNull() ?: 0,
             ambientCustomVoiceBoost = PreferencesStore.getDeviceCache(address, "ambCustVoiceBoost")?.toBoolean() ?: false,
             ambientCustomNoiseReductionLevel = PreferencesStore.getDeviceCache(address, "ambCustNoiseRedLevel")?.toIntOrNull() ?: 0,
-            ambientSoundVolume = PreferencesStore.getDeviceCache(address, "ambVolume")?.toIntOrNull() ?: 0,
             touchpadOptionL = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchL") },
             touchpadOptionR = TouchOption.entries.firstOrNull { it.name == PreferencesStore.getDeviceCache(address, "touchR") },
             customActionL = CustomActionStore.load(address, true),
@@ -1160,15 +1155,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         send(SppMessage(MsgId.SET_ANC_WITH_ONE_EARBUD, payload = byteArrayOf(if (enabled) 1 else 0), model = _uiState.value.model))
         _uiState.value = _uiState.value.copy(noiseControlsOneEarbud = enabled)
         targetAddress()?.let { PreferencesStore.setDeviceCache(it, "oneEarbud", enabled.toString()) }
-    }
-
-    fun setAmbientVolume(level: Int) {
-        val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(_uiState.value.model) ?: return
-        if (!spec.supports(Features.AmbientSound)) return
-        val clamped = level.coerceIn(0, spec.maximumAmbientVolume)
-        send(SppMessage(MsgId.AMBIENT_VOLUME, payload = byteArrayOf(clamped.toByte()), model = _uiState.value.model))
-        _uiState.value = _uiState.value.copy(ambientSoundVolume = clamped)
-        targetAddress()?.let { PreferencesStore.setDeviceCache(it, "ambVolume", clamped.toString()) }
     }
 
     fun setAmbientOneEarbud(enabled: Boolean) {

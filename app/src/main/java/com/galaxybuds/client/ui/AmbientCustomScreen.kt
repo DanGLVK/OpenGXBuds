@@ -46,14 +46,8 @@ fun AmbientCustomScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val spec = DeviceSpecHelper.findByModel(state.model)
     val supportsAmbientCustomize = spec?.supports(Features.AmbientCustomize) == true
-    val supportsAmbientSound = spec?.supports(Features.AmbientSound) == true
     val maxVol = (spec?.maximumLeftRightAmbientVolume() ?: 2).toFloat()
     val maxVolInt = maxVol.toInt()
-    val maxAmbientInt = spec?.maximumAmbientVolume ?: 0
-
-    var localAmbientVolume by remember(state.ambientSoundVolume, maxAmbientInt) {
-        mutableFloatStateOf(state.ambientSoundVolume.coerceIn(0, maxAmbientInt).toFloat())
-    }
 
     // Local state for smooth slider movement without Bluetooth lag
     var localVolL by remember(state.ambientCustomVolL, maxVolInt) {
@@ -85,36 +79,7 @@ fun AmbientCustomScreen(
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
         ) {
-            if (!supportsAmbientCustomize && supportsAmbientSound && maxAmbientInt > 0) {
-                Spacer(Modifier.height(16.dp))
-
-                SettingsGroup {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = stringResource(R.string.ambient_volume),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Slider(
-                            value = localAmbientVolume,
-                            onValueChange = { localAmbientVolume = it },
-                            onValueChangeFinished = {
-                                viewModel.setAmbientVolume(localAmbientVolume.roundToInt())
-                            },
-                            valueRange = 0f..maxAmbientInt.toFloat(),
-                            steps = (maxAmbientInt - 1).coerceAtLeast(0),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = localAmbientVolume.roundToInt().toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            } else if (supportsAmbientCustomize) {
+            if (supportsAmbientCustomize) {
                 Spacer(Modifier.height(16.dp))
             
                 SettingsGroup {

@@ -48,7 +48,6 @@ fun AccessibilityScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val spec = DeviceSpecHelper.findByModel(state.model)
     val supportsAmbientCustomize = spec?.supports(Features.AmbientCustomize) == true
-    val supportsAmbientSound = spec?.supports(Features.AmbientSound) == true
     
     // Local state for smooth movement
     var localBalance by remember(state.soundBalance) { mutableFloatStateOf(state.soundBalance.toFloat()) }
@@ -135,13 +134,6 @@ fun AccessibilityScreen(
                         onCheckedChange = { 
                             viewModel.setAmbientCustom(it, state.ambientCustomVolL, state.ambientCustomVolR, state.ambientCustomTone) 
                         },
-                        onClick = onAmbientEnhancementsClick,
-                        showVerticalDivider = true
-                    )
-                } else if (supportsAmbientSound && (spec?.maximumAmbientVolume ?: 0) > 0) {
-                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                    SettingRow(
-                        title = stringResource(R.string.ambient_volume),
                         onClick = onAmbientEnhancementsClick,
                         showVerticalDivider = true
                     )
