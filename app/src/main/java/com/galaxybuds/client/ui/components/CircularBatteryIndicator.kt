@@ -1,7 +1,12 @@
 package com.galaxybuds.client.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -52,6 +57,17 @@ fun CircularBatteryIndicator(
         animationSpec = tween(durationMillis = 1000),
         label = "BatteryProgress",
     )
+    val arcColor by animateColorAsState(
+        targetValue = if (batteryValue <= 15) BatteryLow else BatteryOk,
+        animationSpec = tween(durationMillis = 300),
+        label = "BatteryArcColor",
+    )
+    val caseTint by animateColorAsState(
+        targetValue = if (isCharging) BatteryOk
+        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+        animationSpec = tween(durationMillis = 250),
+        label = "BatteryCaseTint",
+    )
 
     val innerCircleSize = size * 0.75f
     val strokeWidth = size * 0.075f
@@ -76,7 +92,7 @@ fun CircularBatteryIndicator(
             if (hasValue) {
                 Canvas(modifier = Modifier.size(innerCircleSize)) {
                     drawArc(
-                        color = if (batteryValue <= 15) BatteryLow else BatteryOk,
+                        color = arcColor,
                         startAngle = 135f,
                         sweepAngle = 270f * progress,
                         useCenter = false,
@@ -91,8 +107,7 @@ fun CircularBatteryIndicator(
                         Icon(
                             painter = painterResource(id = iconRes),
                             contentDescription = label,
-                            tint = if (isCharging) BatteryOk
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            tint = caseTint,
                             modifier = Modifier.size(size * 0.3f),
                         )
                     } else {
@@ -110,7 +125,11 @@ fun CircularBatteryIndicator(
                     )
                 }
 
-                if (isCharging) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isCharging,
+                    enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.7f),
+                    exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.7f),
+                ) {
                     Icon(
                         imageVector = Icons.Default.Bolt,
                         contentDescription = chargingLabel,

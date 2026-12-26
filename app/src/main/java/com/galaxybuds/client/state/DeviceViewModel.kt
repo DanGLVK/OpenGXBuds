@@ -88,6 +88,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     private val db = AppDatabase.getDatabase(application)
     private val historyDao = db.historyDao()
     private var currentAddress: String? = null
+    private var lastSessionAddress: String? = PreferencesStore.deviceAddress
     
     private var a2dpProxy: BluetoothA2dp? = null
     private var headsetProxy: BluetoothHeadset? = null
@@ -774,10 +775,13 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                         _uiState.value = _uiState.value.copy(
                             connected = false,
                             connecting = false,
-                            batteryL = null,
-                            batteryR = null,
-                            batteryCase = null,
+                            // Keep the last known levels dimmed as stale so live
+                            // disconnect matches the cached cold-start state and
+                            // the battery row doesn't abruptly collapse.
                             batteryStale = true,
+                            isLeftCharging = false,
+                            isRightCharging = false,
+                            isCaseCharging = false,
                             placementL = PlacementState.Disconnected,
                             placementR = PlacementState.Disconnected,
                             // Interaction state must not outlive the link: stale
@@ -1192,7 +1196,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun prepareDeviceSession(address: String, model: Models, name: String?) {
+        val switchingDevice = !address.equals(lastSessionAddress, ignoreCase = true)
         currentAddress = address
+        lastSessionAddress = address
         // Prefer the live system name; a rename after setup used to stay stuck
         // on the old cached name passed in here.
         val liveName = runCatching {
@@ -1212,9 +1218,17 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         PreferencesStore.cacheDeviceIdentity(address, model.name, resolvedName)
 
         // Load cached device info
-        _uiState.value = _uiState.value.copy(
-            model = model, 
+        val previous = _uiState.value
+        _uiState.value = previous.copy(
+            model = model,
             deviceName = resolvedName ?: PreferencesStore.getDeviceCache(address, "name"),
+            batteryL = if (switchingDevice) PreferencesStore.getDeviceCache(address, "battL")?.toIntOrNull() else previous.batteryL,
+            batteryR = if (switchingDevice) PreferencesStore.getDeviceCache(address, "battR")?.toIntOrNull() else previous.batteryR,
+            batteryCase = if (switchingDevice) PreferencesStore.getDeviceCache(address, "battCase")?.toIntOrNull() else previous.batteryCase,
+            batteryStale = if (switchingDevice) true else previous.batteryStale,
+            isLeftCharging = if (switchingDevice) false else previous.isLeftCharging,
+            isRightCharging = if (switchingDevice) false else previous.isRightCharging,
+            isCaseCharging = if (switchingDevice) false else previous.isCaseCharging,
             serialLeft = PreferencesStore.getDeviceCache(address, "serialL"),
             serialRight = PreferencesStore.getDeviceCache(address, "serialR"),
             hardwareVersion = PreferencesStore.getDeviceCache(address, "hwRev"),

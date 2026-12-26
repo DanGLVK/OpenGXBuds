@@ -1,5 +1,8 @@
 package com.galaxybuds.client.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -45,8 +48,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -86,6 +89,8 @@ fun TouchOption.toLocalizedName(isLeft: Boolean = true, model: Models = Models.N
     }
 }
 
+private const val STATE_TRANSITION_MS = 300
+
 /**
  * A standard Material 3 group container with tonal elevation and rounded corners.
  */
@@ -95,6 +100,11 @@ fun SettingsGroup(
     enabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.38f,
+        animationSpec = tween(durationMillis = STATE_TRANSITION_MS),
+        label = "SettingsGroupAlpha",
+    )
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -104,7 +114,7 @@ fun SettingsGroup(
         tonalElevation = 1.dp
     ) {
         Column(
-            modifier = Modifier.alpha(if (enabled) 1f else 0.38f),
+            modifier = Modifier.graphicsLayer { alpha = contentAlpha },
             content = content
         )
     }
@@ -123,25 +133,33 @@ fun SettingRow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.38f,
+        animationSpec = tween(durationMillis = STATE_TRANSITION_MS),
+        label = "SettingRowAlpha",
+    )
     ListItem(
-        headlineContent = { 
+        headlineContent = {
             Text(
                 text = title,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            ) 
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
+            )
         },
-        supportingContent = subtitle?.let { { 
+        supportingContent = subtitle?.let { {
             Text(
                 text = it,
-                color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-            ) 
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
+            )
         } },
-        leadingContent = icon?.let { { 
+        leadingContent = icon?.let { {
             Icon(
-                imageVector = it, 
+                imageVector = it,
                 contentDescription = null,
-                tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-            ) 
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
+            )
         } },
         trailingContent = if (hasSwitch) {
             {
@@ -265,12 +283,19 @@ fun BottomActionBar(
                 enabled = connected,
                 modifier = Modifier.weight(1f),
             )
-            BottomActionItem(
-                icon = if (connected) Icons.Default.BluetoothDisabled else Icons.Default.Bluetooth,
-                label = if (connected) stringResource(R.string.disconnect) else stringResource(R.string.start),
-                onClick = onDisconnect,
+            Crossfade(
+                targetState = connected,
+                animationSpec = tween(durationMillis = STATE_TRANSITION_MS),
+                label = "BottomActionConnect",
                 modifier = Modifier.weight(1f),
-            )
+            ) { isConnected ->
+                BottomActionItem(
+                    icon = if (isConnected) Icons.Default.BluetoothDisabled else Icons.Default.Bluetooth,
+                    label = if (isConnected) stringResource(R.string.disconnect) else stringResource(R.string.start),
+                    onClick = onDisconnect,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             BottomActionItem(
                 icon = Icons.Default.Warning,
                 label = stringResource(R.string.unpair),
@@ -289,13 +314,18 @@ fun BottomActionItem(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val itemAlpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.38f,
+        animationSpec = tween(durationMillis = STATE_TRANSITION_MS),
+        label = "BottomActionItemAlpha",
+    )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .alpha(if (!enabled) 0.38f else 1f)
+            .graphicsLayer { alpha = itemAlpha }
             .clickable(enabled = enabled) { onClick() }
             .padding(8.dp)
     ) {

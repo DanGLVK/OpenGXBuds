@@ -2,11 +2,18 @@ package com.galaxybuds.client.ui
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -100,8 +107,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -457,6 +464,9 @@ private class HeaderFade(private val windowPx: Float) {
     fun batteryProgress(): Float = progress(batteryTop.floatValue)
 }
 
+/** Shared duration for connected/disconnected UI transitions. */
+private const val CONNECTION_TRANSITION_MS = 300
+
 /** How far above the bar a fade starts, in dp. */
 private val HEADER_FADE_WINDOW = 72.dp
 
@@ -571,6 +581,11 @@ fun MainHeader(
     val fade = remember(density) { HeaderFade(with(density) { HEADER_FADE_WINDOW.toPx() }) }
     // Landscape has no hero name, so the bar must keep its title.
     val collapse = if (isLandscape) null else fade
+    val connectedAlpha by animateFloatAsState(
+        targetValue = if (connected) 1f else 0.5f,
+        animationSpec = tween(durationMillis = CONNECTION_TRANSITION_MS),
+        label = "HeaderConnectedAlpha",
+    )
 
     Scaffold(
         topBar = {
@@ -649,7 +664,7 @@ fun MainHeader(
                             rightImage = rightImage,
                             colorInt = if (deviceColor != 0) deviceColor else EarbudArtFallbackColor,
                             size = 80.dp,
-                            modifier = if (!connected) Modifier.alpha(0.5f) else Modifier,
+                            modifier = Modifier.graphicsLayer { alpha = connectedAlpha },
                         )
                     }
 
@@ -686,7 +701,7 @@ fun MainHeader(
                         rightImage = rightImage,
                         colorInt = if (deviceColor != 0) deviceColor else EarbudArtFallbackColor,
                         size = 200.dp,
-                        modifier = if (!connected) Modifier.alpha(0.5f) else Modifier,
+                        modifier = Modifier.graphicsLayer { alpha = connectedAlpha },
                     )
 
                     Spacer(Modifier.height(16.dp))
@@ -739,7 +754,7 @@ fun MainHeader(
                 ambientEnabled = connected && (isBothBudsWorn || ambientOneEarbud),
                 offEnabled = connected,
                 onToggle = onNoiseControlModeChange,
-                modifier = if (!connected) Modifier.alpha(0.5f) else Modifier
+                modifier = Modifier.graphicsLayer { alpha = connectedAlpha }
             )
 
             Spacer(Modifier.height(32.dp))
@@ -827,6 +842,11 @@ fun MainCombinedContent(
     val fade = remember(density) { HeaderFade(with(density) { HEADER_FADE_WINDOW.toPx() }) }
     // Landscape has no hero name, so the bar must keep its title.
     val collapse = if (isLandscape) null else fade
+    val connectedAlpha by animateFloatAsState(
+        targetValue = if (state.connected) 1f else 0.5f,
+        animationSpec = tween(durationMillis = CONNECTION_TRANSITION_MS),
+        label = "CombinedConnectedAlpha",
+    )
 
     Scaffold(
         topBar = {
@@ -908,7 +928,7 @@ fun MainCombinedContent(
                                 state.rightImage,
                                 colorInt = if (state.deviceColor != 0) state.deviceColor else EarbudArtFallbackColor,
                                 size = 80.dp,
-                                modifier = if (!state.connected) Modifier.alpha(0.5f) else Modifier,
+                                modifier = Modifier.graphicsLayer { alpha = connectedAlpha },
                             )
                         }
 
@@ -945,7 +965,7 @@ fun MainCombinedContent(
                             state.rightImage,
                             colorInt = if (state.deviceColor != 0) state.deviceColor else EarbudArtFallbackColor,
                             size = 200.dp,
-                            modifier = if (!state.connected) Modifier.alpha(0.5f) else Modifier,
+                            modifier = Modifier.graphicsLayer { alpha = connectedAlpha },
                         )
 
                         Spacer(Modifier.height(16.dp))
@@ -1000,7 +1020,7 @@ fun MainCombinedContent(
                     ambientEnabled = state.connected && (isBothBudsWorn || state.ambientOneEarbud),
                     offEnabled = state.connected,
                     onToggle = { viewModel.setNoiseControlMode(it) },
-                    modifier = if (!state.connected) Modifier.alpha(0.5f) else Modifier
+                    modifier = Modifier.graphicsLayer { alpha = connectedAlpha }
                 )
 
                 Spacer(Modifier.height(16.dp))
@@ -1082,6 +1102,46 @@ fun MainCombinedContent(
     }
 }
 
+private class RetainedValue<T>(var value: T?)
+
+@Composable
+private fun AnimatedBatterySlot(
+    label: String,
+    side: EarSide,
+    value: Int?,
+    isCharging: Boolean,
+    model: com.galaxybuds.client.core.Models,
+    size: androidx.compose.ui.unit.Dp,
+) {
+    // Keep the last non-null reading during the exit animation so the circle
+    // fades out with its real percentage instead of flashing "—".
+    val retained = remember { RetainedValue(value) }
+    if (value != null) retained.value = value
+
+    AnimatedVisibility(
+        visible = value != null,
+        enter = fadeIn(tween(CONNECTION_TRANSITION_MS)) +
+            scaleIn(tween(CONNECTION_TRANSITION_MS), initialScale = 0.85f) +
+            expandHorizontally(tween(CONNECTION_TRANSITION_MS), expandFrom = Alignment.CenterHorizontally),
+        exit = fadeOut(tween(CONNECTION_TRANSITION_MS)) +
+            scaleOut(tween(CONNECTION_TRANSITION_MS), targetScale = 0.85f) +
+            shrinkHorizontally(tween(CONNECTION_TRANSITION_MS), shrinkTowards = Alignment.CenterHorizontally),
+    ) {
+        // Horizontal padding lives inside the animated slot rather than via
+        // FlowRow spacedBy so the gap collapses smoothly with the circle.
+        Box(modifier = Modifier.padding(horizontal = 8.dp)) {
+            com.galaxybuds.client.ui.components.CircularBatteryIndicator(
+                label = label,
+                side = side,
+                value = retained.value,
+                isCharging = isCharging,
+                model = model,
+                size = size,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BatteryRow(
@@ -1099,46 +1159,46 @@ fun BatteryRow(
     stale: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val rowAlpha by animateFloatAsState(
+        targetValue = if (connected) (if (stale) 0.55f else 1f) else 0.4f,
+        animationSpec = tween(durationMillis = CONNECTION_TRANSITION_MS),
+        label = "BatteryRowAlpha",
+    )
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
-            .alpha(if (connected) (if (stale) 0.55f else 1f) else 0.4f),
-        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+            .animateContentSize(animationSpec = tween(durationMillis = CONNECTION_TRANSITION_MS))
+            .graphicsLayer { alpha = rowAlpha },
+        horizontalArrangement = Arrangement.Center,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         maxItemsInEachRow = maxItemsInEachRow
     ) {
-        if (batteryL != null) {
-            com.galaxybuds.client.ui.components.CircularBatteryIndicator(
-                label = stringResource(R.string.left),
-                side = EarSide.LEFT,
-                value = batteryL,
-                isCharging = isLeftCharging,
-                model = model,
-                size = size
-            )
-        }
+        AnimatedBatterySlot(
+            label = stringResource(R.string.left),
+            side = EarSide.LEFT,
+            value = batteryL,
+            isCharging = isLeftCharging,
+            model = model,
+            size = size,
+        )
 
-        if (batteryR != null) {
-            com.galaxybuds.client.ui.components.CircularBatteryIndicator(
-                label = stringResource(R.string.right),
-                side = EarSide.RIGHT,
-                value = batteryR,
-                isCharging = isRightCharging,
-                model = model,
-                size = size
-            )
-        }
+        AnimatedBatterySlot(
+            label = stringResource(R.string.right),
+            side = EarSide.RIGHT,
+            value = batteryR,
+            isCharging = isRightCharging,
+            model = model,
+            size = size,
+        )
 
-        if (batteryCase != null) {
-            com.galaxybuds.client.ui.components.CircularBatteryIndicator(
-                label = stringResource(R.string.case_label),
-                side = EarSide.CASE,
-                value = batteryCase,
-                isCharging = isCaseCharging,
-                model = model,
-                size = size
-            )
-        }
+        AnimatedBatterySlot(
+            label = stringResource(R.string.case_label),
+            side = EarSide.CASE,
+            value = batteryCase,
+            isCharging = isCaseCharging,
+            model = model,
+            size = size,
+        )
     }
 }
 
@@ -1413,12 +1473,29 @@ fun NoiseButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val buttonAlpha by animateFloatAsState(
+        targetValue = if (enabled || selected) 1f else 0.4f,
+        animationSpec = tween(durationMillis = CONNECTION_TRANSITION_MS),
+        label = "NoiseButtonAlpha",
+    )
+    val tileBackground by animateColorAsState(
+        targetValue = if (selected) Color.Transparent
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.1f),
+        animationSpec = tween(durationMillis = CONNECTION_TRANSITION_MS),
+        label = "NoiseButtonBg",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+        animationSpec = tween(durationMillis = CONNECTION_TRANSITION_MS),
+        label = "NoiseButtonIconTint",
+    )
     // One selectable node carrying the label, so TalkBack announces e.g.
     // "ANC, radio button, selected" instead of an unlabelled clickable.
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .alpha(if (enabled || selected) 1f else 0.4f)
+            .graphicsLayer { alpha = buttonAlpha }
             // Bottom only: the tile must start flush with the highlight pill,
             // which is drawn at the row's top. A top inset pushed the 64 dp tile
             // 4 dp down and left every icon sitting low in the selected pill.
@@ -1429,10 +1506,7 @@ fun NoiseButton(
                 .fillMaxWidth()
                 .height(64.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(
-                    if (selected) Color.Transparent
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.1f)
-                )
+                .drawBehind { drawRect(tileBackground) }
                 // Keep the selectable ripple inside the tile: applying it to the
                 // whole column highlighted the label text underneath as well.
                 .selectable(
@@ -1448,8 +1522,7 @@ fun NoiseButton(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(24.dp),
-                tint = if (selected) MaterialTheme.colorScheme.onPrimary
-                       else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                tint = iconTint
             )
         }
         Spacer(Modifier.height(8.dp))
