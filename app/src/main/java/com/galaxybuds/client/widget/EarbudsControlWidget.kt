@@ -409,6 +409,7 @@ private fun WidgetContent(context: Context, snapshot: WidgetSnapshot, labels: Wi
                         STRIP_3X1 -> Strip3x1Content(snapshot, labels, scale, night, false)
                         BAR_4X1 -> Bar4x1Content(snapshot, labels, scale, night, false)
                         SQUARE_2X2 -> Square2x2Content(snapshot, labels, scale, night, false)
+                        SIX_BY_THREE -> SixByThreeContent(snapshot, labels, scale, night, false)
                         else -> Hero4x2Content(snapshot, labels, scale, night, false)
                     }
                 }
@@ -433,6 +434,7 @@ private fun WidgetContent(context: Context, snapshot: WidgetSnapshot, labels: Wi
                         STRIP_3X1 -> Strip3x1Content(snapshot, labels, scale, night, true)
                         BAR_4X1 -> Bar4x1Content(snapshot, labels, scale, night, true)
                         SQUARE_2X2 -> Square2x2Content(snapshot, labels, scale, night, true)
+                        SIX_BY_THREE -> SixByThreeContent(snapshot, labels, scale, night, true)
                         else -> Hero4x2Content(snapshot, labels, scale, night, true)
                     }
                 }
@@ -1066,6 +1068,116 @@ private fun Hero4x2Content(
 // ---------------------------------------------------------------------------
 // Components
 // ---------------------------------------------------------------------------
+@Composable
+private fun SixByThreeContent(
+    snapshot: WidgetSnapshot,
+    labels: WidgetLabels,
+    s: Float,
+    night: Boolean,
+    connected: Boolean,
+) {
+    val controlsEnabled = connected && !snapshot.inCase
+    val openApp = actionStartActivity<MainActivity>()
+    Column(
+        modifier = GlanceModifier.fillMaxSize()
+            .padding(horizontal = (22f * s).dp, vertical = (16f * s).dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            modifier = GlanceModifier.fillMaxWidth().clickable(openApp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            WBuds(width = (176f * s).dp, height = (104f * s).dp)
+            Spacer(GlanceModifier.height((4f * s).dp))
+            WText(
+                snapshot.deviceName,
+                (20f * s).sp,
+                OgxTextPrimary,
+                FontWeight.Bold,
+                maxLines = 1,
+            )
+            Spacer(GlanceModifier.height((2f * s).dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(
+                    GlanceModifier
+                        .size((8f * s).dp)
+                        .background(if (connected) OgxStatusOn else OgxStatusOff)
+                        .cornerRadius((4f * s).dp),
+                )
+                Spacer(GlanceModifier.width((6f * s).dp))
+                WText(
+                    if (connected) labels.connected else labels.disconnected,
+                    (12.5f * s).sp,
+                    OgxTextMuted,
+                    FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(GlanceModifier.defaultWeight())
+        Row(
+            modifier = GlanceModifier.fillMaxWidth().clickable(openApp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ArcColumn(
+                pct = snapshot.leftPct, kind = ArcKind.Left, charging = snapshot.leftCharging,
+                connected = connected, night = night, arcSize = (70f * s).dp, stroke = 4.4f,
+                label = fullBatteryLabel(labels.leftFull, snapshot.leftPct, connected),
+                labelSize = (13f * s).sp, labelColor = OgxTextMuted,
+                labelWeight = FontWeight.Medium, topGap = (4f * s).dp,
+                modifier = GlanceModifier.defaultWeight(),
+            )
+            ArcColumn(
+                pct = snapshot.rightPct, kind = ArcKind.Right, charging = snapshot.rightCharging,
+                connected = connected, night = night, arcSize = (70f * s).dp, stroke = 4.4f,
+                label = fullBatteryLabel(labels.rightFull, snapshot.rightPct, connected),
+                labelSize = (13f * s).sp, labelColor = OgxTextMuted,
+                labelWeight = FontWeight.Medium, topGap = (4f * s).dp,
+                modifier = GlanceModifier.defaultWeight(),
+            )
+            ArcColumn(
+                pct = snapshot.casePct, kind = ArcKind.Case, charging = snapshot.caseCharging,
+                connected = connected, night = night, arcSize = (70f * s).dp, stroke = 4.4f,
+                label = fullBatteryLabel(labels.caseFull, snapshot.casePct, connected),
+                labelSize = (13f * s).sp, labelColor = OgxTextMuted,
+                labelWeight = FontWeight.Medium, topGap = (4f * s).dp,
+                modifier = GlanceModifier.defaultWeight(),
+            )
+        }
+        Spacer(GlanceModifier.defaultWeight())
+        Row(
+            modifier = GlanceModifier.height((56f * s).dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(GlanceModifier.defaultWeight())
+            NoiseTile(
+                mode = NoiseControlMode.Off, currentMode = snapshot.noiseMode,
+                connected = controlsEnabled, labels = labels, s = s,
+                modifier = GlanceModifier.width((96f * s).dp),
+                height = 56f * s, radius = 18f * s, iconSize = 20f * s,
+                labelSize = 12f * s, useShortLabel = false,
+            )
+            Spacer(GlanceModifier.width((12f * s).dp))
+            NoiseTile(
+                mode = NoiseControlMode.AmbientSound, currentMode = snapshot.noiseMode,
+                connected = controlsEnabled, labels = labels, s = s,
+                modifier = GlanceModifier.width((96f * s).dp),
+                height = 56f * s, radius = 18f * s, iconSize = 20f * s,
+                labelSize = 12f * s, useShortLabel = false,
+            )
+            Spacer(GlanceModifier.width((12f * s).dp))
+            NoiseTile(
+                mode = NoiseControlMode.NoiseReduction, currentMode = snapshot.noiseMode,
+                connected = controlsEnabled, labels = labels, s = s,
+                modifier = GlanceModifier.width((96f * s).dp),
+                height = 56f * s, radius = 18f * s, iconSize = 20f * s,
+                labelSize = 12f * s, useShortLabel = false,
+            )
+            Spacer(GlanceModifier.defaultWeight())
+        }
+    }
+}
+
 @Composable
 private fun ArcColumn(
     pct: Int,

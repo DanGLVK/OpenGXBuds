@@ -59,6 +59,10 @@ library or Wear widget classes are used.
   persist ncMode/caseClosed to the widget cache and request a refresh. When the
   buds are in the closed case (caseClosed), noise controls are greyed out and
   non-clickable in both the Remote Compose and Glance paths.
+- Large 6x3 hosts (>=460x340dp) use a dedicated SIX_BY_THREE spec/layout
+  with a large centered buds/name/status header, a large three-arc battery row,
+  and compact centered mode buttons in both Remote Compose and Glance fallback
+  paths so the artwork/readouts take visual priority.
 - EarbudsWidgetUpdater debounces noise-mode-only updates by 400ms so brief
   one-ear ANC/placement transitions while removing earbuds do not flicker the
   widget; direct widget taps and battery/connection updates remain immediate.
