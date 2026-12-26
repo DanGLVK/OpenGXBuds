@@ -42,6 +42,17 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
         }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val appContext = context.applicationContext
+        synchronized(optionsUpdateLock) {
+            for (widgetId in appWidgetIds) {
+                optionsUpdateJobs.remove(widgetId)?.cancel()
+                ExperimentalWidgetRenderer.clearArcSeed(appContext, widgetId)
+            }
+        }
+        super.onDeleted(context, appWidgetIds)
+    }
+
     override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,

@@ -355,6 +355,18 @@ internal object ExperimentalWidgetRenderer {
         )
     }
 
+    internal fun clearArcSeed(context: Context, widgetId: Int) {
+        context.getSharedPreferences(ARC_SEED_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove("left_$widgetId")
+            .remove("right_$widgetId")
+            .remove("case_$widgetId")
+            .remove("mode_$widgetId")
+            .remove("connected_$widgetId")
+            .remove("in_case_$widgetId")
+            .apply()
+    }
+
     private fun saveArcSeed(context: Context, widgetId: Int, snapshot: WidgetSnapshot) {
         val editor = context.getSharedPreferences(ARC_SEED_PREFS, Context.MODE_PRIVATE)
             .edit()

@@ -288,9 +288,11 @@ internal object WidgetActions {
     }
 
     private fun openApp(context: Context): Boolean {
-        context.startActivity(
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        val _ = runCatching {
+            context.startActivity(
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
         return false
     }
 }

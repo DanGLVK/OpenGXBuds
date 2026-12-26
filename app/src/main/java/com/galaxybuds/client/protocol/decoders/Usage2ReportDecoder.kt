@@ -92,6 +92,9 @@ class Usage2ReportDecoder(
                 var pos = 0
                 val loggingItemCount = u8(p, pos++)
                 repeat(loggingItemCount) {
+                    if (pos + 9 > p.size) {
+                        throw IllegalStateException("Truncated usage report item header")
+                    }
                     val idBytes = ByteArray(8)
                     for (j in 0 until 7) idBytes[j] = u8(p, pos).toByte().also { pos++ }
                     val headerByte = u8(p, pos++)
@@ -102,6 +105,9 @@ class Usage2ReportDecoder(
 
                     if (valueItemSize * valueItemCount != valueItemTotalLength) {
                         throw IllegalStateException("valueItemSize * valueItemCount != valueItemTotalLength")
+                    }
+                    if (pos + valueItemTotalLength > p.size) {
+                        throw IllegalStateException("Truncated usage report item payload")
                     }
 
                     val id = String(idBytes, Charsets.UTF_8).trim().trim('\u0000')

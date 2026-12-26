@@ -120,10 +120,12 @@ class StatusUpdateEvent(
                 // with the conditional one overwriting the unconditional one. Now we use
                 // only the correct source per spec.
                 if (spec.supports(Features.ChargingState, revision)) {
-                    val chargingStatus = u8(7).toByte()
-                    isLeftCharging = valueOfBinaryDigit(chargingStatus, 4) != 0
-                    isRightCharging = valueOfBinaryDigit(chargingStatus, 2) != 0
-                    isCaseCharging = valueOfBinaryDigit(chargingStatus, 0) != 0
+                    if (p.size > 7) {
+                        val chargingStatus = u8(7).toByte()
+                        isLeftCharging = valueOfBinaryDigit(chargingStatus, 4) != 0
+                        isRightCharging = valueOfBinaryDigit(chargingStatus, 2) != 0
+                        isCaseCharging = valueOfBinaryDigit(chargingStatus, 0) != 0
+                    }
                 } else if (p.size > 29) {
                     // Fallback for devices without ChargingState feature
                     isLeftCharging = (u8(29) and 0x10) != 0
@@ -547,7 +549,7 @@ class ExtendedStatusUpdateEvent(
                             if (revision >= 7) callPath = u8(34) == 0
                             if (revision >= 8) spatial = u8(35) == 1
 
-                            if (revision >= 10) {
+                            if (revision >= 10 && p.size > 36) {
                                 val chargingStatus = u8(36).toByte()
                                 chargingL = valueOfBinaryDigit(chargingStatus, 4) != 0
                                 chargingR = valueOfBinaryDigit(chargingStatus, 2) != 0
@@ -570,24 +572,24 @@ class ExtendedStatusUpdateEvent(
                             val base = 34
 
                             if (revision >= 1) {
-                                callPath = u8(base) == 0
-                                spatial = u8(base + 1) != 0
-                                convBoost = u8(base + 2) != 0
+                                callPath = base < p.size && u8(base) == 0
+                                spatial = base + 1 < p.size && u8(base + 1) != 0
+                                convBoost = base + 2 < p.size && u8(base + 2) != 0
                                 custNrl = u8(base + 3)
-                                neckCalib = u8(base + 4) != 0
+                                neckCalib = base + 4 < p.size && u8(base + 4) != 0
                                 bixby = u8(base + 5)
                                 hearingTest = u8(base + 6)
                             }
 
                             autoAdjust = if (revision >= 3) {
-                                u8(base + 7) != 0
+                                base + 7 < p.size && u8(base + 7) != 0
                             } else {
                                 hearingTest !in 0..1
                             }
 
-                            if (revision >= 8) headTracking = u8(base + 8) != 0
+                            if (revision >= 8 && base + 8 < p.size) headTracking = u8(base + 8) != 0
 
-                            if (revision >= 11) {
+                            if (revision >= 11 && base + 9 < p.size) {
                                 val chargingStatus = u8(base + 9).toByte()
                                 chargingL = bit(chargingStatus, 4) != 0
                                 chargingR = bit(chargingStatus, 2) != 0
@@ -595,7 +597,7 @@ class ExtendedStatusUpdateEvent(
                             }
 
                             if (revision >= 13) {
-                                clearCall = u8(base + 10) != 0
+                                if (base + 10 < p.size) clearCall = u8(base + 10) != 0
                                 if (base + 11 < p.size) extraLoud = u8(base + 11) != 0
                             }
                         } else {
@@ -615,34 +617,38 @@ class ExtendedStatusUpdateEvent(
 
                             var idx = 34
 
-                            callPath = u8(idx) == 0; idx++
-                            spatial = u8(idx) != 0; idx++
-                            convBoost = u8(idx) != 0; idx++
+                            callPath = idx < p.size && u8(idx) == 0; idx++
+                            spatial = idx < p.size && u8(idx) != 0; idx++
+                            convBoost = idx < p.size && u8(idx) != 0; idx++
                             custNrl = u8(idx); idx++
-                            neckCalib = u8(idx) != 0; idx++
+                            neckCalib = idx < p.size && u8(idx) != 0; idx++
                             bixby = u8(idx); idx++
                             hearingTest = u8(idx); idx++
                             autoAdjust = hearingTest !in 0..1
 
                             if (model in listOf(Models.BudsFe, Models.BudsCore, Models.Buds3Fe)) {
                                 idx++ // Unused amplify ambient sound byte
-                                headTracking = u8(idx) != 0; idx++
+                                if (idx < p.size) headTracking = u8(idx) != 0; idx++
 
-                                val chargingStatus = u8(idx).toByte()
-                                chargingL = bit(chargingStatus, 4) != 0
-                                chargingR = bit(chargingStatus, 2) != 0
-                                chargingCase = bit(chargingStatus, 0) != 0
+                                if (idx < p.size) {
+                                    val chargingStatus = u8(idx).toByte()
+                                    chargingL = bit(chargingStatus, 4) != 0
+                                    chargingR = bit(chargingStatus, 2) != 0
+                                    chargingCase = bit(chargingStatus, 0) != 0
+                                }
                             } else {
                                 // >= Buds3
-                                headTracking = u8(idx) != 0; idx++
+                                if (idx < p.size) headTracking = u8(idx) != 0; idx++
 
-                                val chargingStatus = u8(idx).toByte()
-                                chargingL = bit(chargingStatus, 4) != 0
-                                chargingR = bit(chargingStatus, 2) != 0
-                                chargingCase = bit(chargingStatus, 0) != 0
+                                if (idx < p.size) {
+                                    val chargingStatus = u8(idx).toByte()
+                                    chargingL = bit(chargingStatus, 4) != 0
+                                    chargingR = bit(chargingStatus, 2) != 0
+                                    chargingCase = bit(chargingStatus, 0) != 0
+                                }
                                 idx++
 
-                                clearCall = u8(idx) != 0; idx++
+                                if (idx < p.size) clearCall = u8(idx) != 0; idx++
                                 if (idx < p.size) extraLoud = u8(idx) != 0; idx++
                                 if (idx < p.size) autoPause = u8(idx) != 0; idx++
 
