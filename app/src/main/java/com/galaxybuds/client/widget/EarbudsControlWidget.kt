@@ -295,6 +295,7 @@ internal object WidgetActions {
 // ---------------------------------------------------------------------------
 object EarbudsWidgetUpdater {
     private const val TAG = "WidgetUpdater"
+    private const val NOISE_MODE_DEBOUNCE_MS = 400L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val updateMutex = Mutex()
 
@@ -303,6 +304,9 @@ object EarbudsWidgetUpdater {
 
     @Volatile
     private var lastKey: String? = null
+
+    @Volatile
+    private var lastSnapshot: WidgetSnapshot? = null
 
     fun start(context: Context) {
         if (started) return
@@ -339,14 +343,28 @@ object EarbudsWidgetUpdater {
 
     private suspend fun refreshIfChanged(appContext: Context) {
         updateMutex.withLock {
-            val snapshot = WidgetSnapshot.read(appContext)
-            val key = snapshot.toString()
+            var snapshot = WidgetSnapshot.read(appContext)
+            var key = snapshot.toString()
             if (key == lastKey) return@withLock
+            val previous = lastSnapshot
+            if (previous != null && differsOnlyByNoiseMode(previous, snapshot)) {
+                // Earbud placement/one-ear ANC transitions can briefly report a
+                // different mode for a few ms. Coalesce mode-only changes before
+                // touching the widget; direct taps still render immediately.
+                delay(NOISE_MODE_DEBOUNCE_MS)
+                snapshot = WidgetSnapshot.read(appContext)
+                key = snapshot.toString()
+                if (key == lastKey) return@withLock
+            }
             Log.i(TAG, "Updating widget: connected=${snapshot.connected} key=$key")
             updateInstalled(appContext)
             lastKey = key
+            lastSnapshot = snapshot
         }
     }
+
+    private fun differsOnlyByNoiseMode(a: WidgetSnapshot, b: WidgetSnapshot): Boolean =
+        a.noiseMode != b.noiseMode && a.copy(noiseMode = b.noiseMode) == b
 
     suspend fun updateInstalled(context: Context) {
         ExperimentalWidgetRenderer.updateAll(context.applicationContext)
