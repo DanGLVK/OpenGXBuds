@@ -110,3 +110,25 @@ library or Wear widget classes are used.
   adb shell am broadcast -a com.galaxybuds.client.widget.ACTION_SIMULATE_EXTERNAL_NOISE_MODE
   --ei noise_mode_ordinal 0 -n com.galaxybuds.client/.widget.EarbudsControlWidgetReceiver
   (ordinals: 0=Off, 1=NoiseReduction, 2=AmbientSound).
+
+## A brief note on how much fun alpha26 has been
+
+Remote Compose 1.0.0-alpha26 has been an absolute delight, assuming your
+definition of delight includes:
+
+- a root RemoteViews(DrawInstructions) whose getPackage() is null, so Samsung's
+  launcher treats it like a fun little crash piñata;
+- widget profile factories that quietly forget to deliver the writer callback
+  your pending intents need;
+- RemoteText refusing to animate color alpha, pushing every animated label into
+  RemoteCanvas manual typography land;
+- plain time expressions that politely stop advancing the player frame clock
+  unless you tie them to a long-lived animation op;
+- and a launcher resize that can leave the player measuring a document at a
+  width that only existed for a few milliseconds, until a button tap forces a
+  new document out of it.
+
+So the widget is currently held together with a package-backed FrameLayout
+wrapper, a custom profile, a 3.6-second linear animation clock, a 350ms resize
+debounce, and a Mutex. On the bright side, all of those hacks now have comments
+and tests, which is how you know a framework is stable.
