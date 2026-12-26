@@ -10,11 +10,13 @@ import com.galaxybuds.client.core.Models
  *
  * Gaming mode is not just an earbud command: Samsung's implementation also
  * switches the phone's hidden A2DP latency profile through
- * BluetoothA2dp.semSetLatency(). Without that API the switch is incomplete,
- * so the feature is hidden on non-Samsung devices.
+ * BluetoothA2dp.semSetLatency(). AOSP's equivalent
+ * (BluetoothDevice.setLowLatencyAudioAllowed) is a privileged system API, so a
+ * normal app can only use Samsung's extension, and only on controller stacks
+ * that implement its vendor latency path.
  */
 object PlatformCapabilities {
-    val supportsA2dpLatencyControl: Boolean by lazy {
+    val hasSamsungA2dpLatencyApi: Boolean by lazy {
         if (!Build.MANUFACTURER.equals("samsung", ignoreCase = true)) return@lazy false
         runCatching {
             BluetoothA2dp::class.java.getMethod(
@@ -24,6 +26,27 @@ object PlatformCapabilities {
             )
         }.isSuccess
     }
+
+    /**
+     * Samsung's latency vendor path has no Qualcomm implementation in the
+     * Bluetooth stack (the L2CAP latency helpers cover Broadcom/Synaptics/
+     * MediaTek, and Qualcomm controllers report capability 17 as 0).
+     */
+    val controllerSupportsLatencyMode: Boolean by lazy {
+        val socManufacturer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MANUFACTURER.orEmpty()
+        } else {
+            ""
+        }
+        val qualcomm = socManufacturer.contains("qualcomm", ignoreCase = true) ||
+            socManufacturer.contains("qti", ignoreCase = true) ||
+            Build.HARDWARE.contains("qcom", ignoreCase = true) ||
+            Build.BOARD.contains("qcom", ignoreCase = true)
+        !qualcomm
+    }
+
+    val supportsA2dpLatencyControl: Boolean
+        get() = hasSamsungA2dpLatencyApi && controllerSupportsLatencyMode
 
     fun supportsGamingMode(model: Models, hasA2dpLatencyControl: Boolean = supportsA2dpLatencyControl): Boolean =
         hasA2dpLatencyControl &&

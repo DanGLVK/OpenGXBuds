@@ -168,7 +168,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     if (storedAddress != null) {
                         val isConnected = a2dpProxy?.connectedDevices?.any { it.address == storedAddress } == true
                         _uiState.value = _uiState.value.copy(isAudioConnected = isConnected)
-                        probeA2dpLatencySupport()
 
                         if (isConnected && !BluetoothManager.isConnected) {
                             val modelName = PreferencesStore.deviceModel
@@ -254,8 +253,6 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val noiseControlsOneEarbud: Boolean = false,
         val ambientOneEarbud: Boolean = false,
         val gamingMode: Boolean = false,
-        /** Result of probing the phone's hidden A2DP latency API; null until checked. */
-        val a2dpLatencyAvailable: Boolean? = null,
         val ambientCustomEnabled: Boolean = false,
         val ambientCustomVolL: Int = 0,
         val ambientCustomVolR: Int = 0,
@@ -753,9 +750,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                         send(SppMessage(MsgId.DEBUG_SERIAL_NUMBER, model = _uiState.value.model))
                         // If the earbud switch was left on, report a running game
                         // again for this session so low-latency mode actually engages.
-                        probeA2dpLatencySupport()
-                        if (_uiState.value.a2dpLatencyAvailable == true && _uiState.value.gamingMode) {
+                        if (_uiState.value.gamingMode && PlatformCapabilities.supportsGamingMode(_uiState.value.model)) {
                             sendGameModeState(true)
+                            setA2dpLatency(true)
                         }
                         startRefreshLoop()
                     }
@@ -1028,13 +1025,13 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             }
             _uiState.value = newState
             if (event.adjustSoundSync) {
-                if (_uiState.value.a2dpLatencyAvailable == true) {
+                if (PlatformCapabilities.supportsGamingMode(detectedModel)) {
                     if (!gamingReportSent) sendGameModeState(true)
                     if (!previous.gamingMode) setA2dpLatency(true)
                 }
             } else {
                 gamingReportSent = false
-                if (previous.gamingMode && _uiState.value.a2dpLatencyAvailable == true) setA2dpLatency(false)
+                if (previous.gamingMode) setA2dpLatency(false)
             }
             recordHistory(event)
             // Reply to EXTENDED_STATUS_UPDATED with MANAGER_INFO (0x88), as
@@ -1334,18 +1331,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
      */
     fun setGamingMode(enabled: Boolean) {
         val model = _uiState.value.model
-        if (!PlatformCapabilities.supportsGamingMode(model) ||
-            _uiState.value.a2dpLatencyAvailable != true ||
-            !_uiState.value.connected
-        ) return
-        // Verify the phone-side half actually succeeds before changing the earbud.
-        if (setA2dpLatency(enabled) != true) {
-            _uiState.value = _uiState.value.copy(
-                a2dpLatencyAvailable = false,
-                gamingMode = false,
-            )
-            return
-        }
+        if (!PlatformCapabilities.supportsGamingMode(model) || !_uiState.value.connected) return
+        setA2dpLatency(enabled)
         if (enabled) {
             send(SppMessage(MsgId.ADJUST_SOUND_SYNC, payload = byteArrayOf(1), model = model))
             sendGameModeState(true)
@@ -1358,40 +1345,26 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         targetAddress()?.let { PreferencesStore.setDeviceCache(it, "gamingMode", enabled.toString()) }
     }
 
-    private fun probeA2dpLatencySupport() {
-        val state = _uiState.value
-        if (!PlatformCapabilities.supportsGamingMode(state.model)) {
-            _uiState.value = state.copy(a2dpLatencyAvailable = false, gamingMode = false)
-            return
-        }
-        val result = setA2dpLatency(state.gamingMode) ?: return
-        _uiState.value = _uiState.value.copy(
-            a2dpLatencyAvailable = result,
-            gamingMode = if (result) _uiState.value.gamingMode else false,
-        )
-    }
-
     /**
      * Samsung's Bluetooth stack exposes a hidden A2DP latency profile switch.
-     * Returns null when the A2DP proxy/device is not ready, true when the
-     * stack accepted the latency mode, false when it rejected it.
+     * Its boolean return is not a capability signal (the JNI path reports
+     * success even when the vendor capability is missing).
      */
-    private fun setA2dpLatency(enabled: Boolean): Boolean? {
-        val proxy = a2dpProxy ?: return null
-        val address = targetAddress() ?: return null
+    private fun setA2dpLatency(enabled: Boolean) {
+        val proxy = a2dpProxy ?: return
+        val address = targetAddress() ?: return
         val adapter = (getApplication<Application>().getSystemService(Context.BLUETOOTH_SERVICE)
             as AndroidBluetoothManager).adapter
-        val device = adapter?.getRemoteDevice(address) ?: return null
-        return try {
+        val device = adapter?.getRemoteDevice(address) ?: return
+        try {
             val method = BluetoothA2dp::class.java.getMethod(
                 "semSetLatency",
                 BluetoothDevice::class.java,
                 Int::class.javaPrimitiveType,
             )
-            (method.invoke(proxy, device, if (enabled) 1 else 0) as? Boolean) == true
+            method.invoke(proxy, device, if (enabled) 1 else 0)
         } catch (e: Exception) {
             Log.d("DeviceViewModel", "A2DP latency control unavailable: ${e.message}")
-            false
         }
     }
 

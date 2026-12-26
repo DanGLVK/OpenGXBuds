@@ -34,8 +34,8 @@ fun LabsScreen(
     viewModel: DeviceViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val supportsGamingMode = remember(state.model, state.a2dpLatencyAvailable) {
-        PlatformCapabilities.supportsGamingMode(state.model, state.a2dpLatencyAvailable == true)
+    val supportsGamingMode = remember(state.model) {
+        PlatformCapabilities.supportsGamingMode(state.model)
     }
 
     Scaffold(

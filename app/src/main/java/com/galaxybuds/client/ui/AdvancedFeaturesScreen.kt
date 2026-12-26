@@ -43,12 +43,13 @@ fun AdvancedFeaturesScreen(
     val modelSupportsGaming = remember(state.model) {
         DeviceSpecHelper.findByModel(state.model)?.supports(Features.GamingMode) == true
     }
-    val phoneSupportsLatencyApi = PlatformCapabilities.supportsA2dpLatencyControl
-    val hasLabsFeatures = modelSupportsGaming && phoneSupportsLatencyApi && state.a2dpLatencyAvailable == true
+    val phoneSupportsLatencyApi = PlatformCapabilities.hasSamsungA2dpLatencyApi
+    val controllerSupportsLatency = PlatformCapabilities.controllerSupportsLatencyMode
+    val hasLabsFeatures = modelSupportsGaming && phoneSupportsLatencyApi && controllerSupportsLatency
     val unavailableNote = when {
         !phoneSupportsLatencyApi -> R.string.labs_unavailable_phone
         !modelSupportsGaming -> R.string.labs_unavailable_model
-        state.a2dpLatencyAvailable == false -> R.string.labs_unavailable_hardware
+        !controllerSupportsLatency -> R.string.labs_unavailable_hardware
         else -> null
     }
 
