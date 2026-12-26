@@ -247,7 +247,7 @@ fun NotificationSettingsScreen(
                                 android.content.ComponentName(context, "com.galaxybuds.client.notify.NotificationListener").flattenToString()
                             )
                         }
-                        context.startActivity(intent)
+                        runCatching { context.startActivity(intent) }
                     }
                 ) {
                     Text(stringResource(R.string.open_settings))
@@ -269,13 +269,13 @@ fun NotificationSettingsScreen(
                                 placeholder = { Text(stringResource(R.string.search)) },
                                 leadingIcon = {
                                     IconButton(onClick = { closeSearch() }) {
-                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                                     }
                                 },
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
                                         IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                            Icon(Icons.Default.Close, contentDescription = null)
+                                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear))
                                         }
                                     }
                                 }
@@ -330,19 +330,7 @@ fun NotificationSettingsScreen(
                                     checked = masterEnabled,
                                     onCheckedChange = { enabled ->
                                         viewModel.setMasterEnabled(enabled)
-                                        // If disabling, guide user to system settings to revoke permission
-                                        if (!enabled) {
-                                            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                                intent.putExtra(
-                                                    Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-                                                    android.content.ComponentName(context, "com.galaxybuds.client.notify.NotificationListener").flattenToString()
-                                                )
-                                            }
-                                            context.startActivity(intent)
-                                        }
                                     },
-                                    onClick = {},
                                 )
                                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
                                 SettingRow(
@@ -352,7 +340,6 @@ fun NotificationSettingsScreen(
                                     checked = readWhileUsingPhone,
                                     enabled = masterEnabled,
                                     onCheckedChange = { viewModel.setReadWhileUsingPhone(it) },
-                                    onClick = {}
                                 )
                                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
                                 SettingRow(
@@ -362,7 +349,6 @@ fun NotificationSettingsScreen(
                                     checked = detectLanguage,
                                     enabled = masterEnabled,
                                     onCheckedChange = { viewModel.setDetectLanguage(it) },
-                                    onClick = {}
                                 )
                                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
                                 SettingRow(

@@ -24,6 +24,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,8 @@ import com.galaxybuds.client.device.DeviceSpecHelper
 import com.galaxybuds.client.device.Features
 import com.galaxybuds.client.state.DeviceViewModel
 import com.galaxybuds.client.state.PreferencesStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,7 +58,9 @@ fun AboutEarbudsScreen(
         DeviceSpecHelper.findByModel(state.model)?.supports(Features.Temperature) == true
     }
     val context = LocalContext.current
-    val hasManuals = remember(context) { HelpRepository.hasManuals(context) }
+    val hasManuals by produceState(initialValue = false, context) {
+        value = withContext(Dispatchers.IO) { HelpRepository.hasManuals(context) }
+    }
 
     // Keyed on `connected`, not Unit: the screen normally composes before the
     // Bluetooth link is up, and a Unit-keyed effect captures that first value
@@ -145,8 +150,7 @@ fun AboutEarbudsScreen(
                 val swVer = state.softwareVersion ?: PreferencesStore.getDeviceCache(PreferencesStore.deviceAddress ?: "", "swVer")
                 SettingRow(
                     title = stringResource(R.string.software_info),
-                    subtitle = "${stringResource(R.string.earbuds)} : ${swVer ?: "…"}",
-                    onClick = {}
+                    subtitle = "${stringResource(R.string.earbuds)} : ${swVer ?: "…"}"
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
                 
@@ -162,8 +166,7 @@ fun AboutEarbudsScreen(
                 val hwVer = state.hardwareVersion ?: PreferencesStore.getDeviceCache(PreferencesStore.deviceAddress ?: "", "hwRev")
                 SettingRow(
                     title = stringResource(R.string.hardware_version),
-                    subtitle = hwVer ?: "…",
-                    onClick = {}
+                    subtitle = hwVer ?: "…"
                 )
                 if (supportsTemperature) {
                     HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
@@ -175,8 +178,7 @@ fun AboutEarbudsScreen(
 
                     SettingRow(
                         title = stringResource(R.string.temperature),
-                        subtitle = temps.ifEmpty { "…" },
-                        onClick = {}
+                        subtitle = temps.ifEmpty { "…" }
                     )
                 }
             }

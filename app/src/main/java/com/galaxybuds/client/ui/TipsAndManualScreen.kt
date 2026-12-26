@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,11 +32,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,9 +47,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.galaxybuds.client.R
 import com.galaxybuds.client.content.HelpRepository
+import com.galaxybuds.client.content.Manual
 import com.galaxybuds.client.content.Tip
 import com.galaxybuds.client.device.DeviceSpecHelper
 import com.galaxybuds.client.state.DeviceViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private data class TipsAndManualData(
+    val loaded: Boolean = false,
+    val tips: List<Tip> = emptyList(),
+    val manual: Manual? = null,
+    val hasManuals: Boolean = false,
+)
 
 /**
  * Samsung's "Tips and user manual": a short list of tips for the connected
@@ -63,11 +76,21 @@ fun TipsAndManualScreen(
     val context = LocalContext.current
     val lang = remember(context) { HelpRepository.language(context) }
     val spec = remember(state.model) { DeviceSpecHelper.findByModel(state.model) }
-    val tips = remember(state.model, spec) { HelpRepository.tipsFor(context, state.model, spec) }
-    val manual = remember(state.model, lang) { HelpRepository.manual(context, state.model, lang) }
-    val hasManuals = remember(context) { HelpRepository.hasManuals(context) }
+    val data by produceState(initialValue = TipsAndManualData(), context, state.model, spec, lang) {
+        value = withContext(Dispatchers.IO) {
+            TipsAndManualData(
+                loaded = true,
+                tips = HelpRepository.tipsFor(context, state.model, spec),
+                manual = HelpRepository.manual(context, state.model, lang),
+                hasManuals = HelpRepository.hasManuals(context),
+            )
+        }
+    }
+    val tips = data.tips
+    val manual = data.manual
+    val hasManuals = data.hasManuals
 
-    var expanded by rememberSaveable { mutableStateOf(tips.firstOrNull()?.id) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         contentWindowInsets = BodyWindowInsets,
@@ -96,6 +119,17 @@ fun TipsAndManualScreen(
                 bottom = 32.dp + navigationBarInset(),
             ),
         ) {
+            if (data.loaded && tips.isEmpty() && !hasManuals) {
+                item {
+                    Text(
+                        text = stringResource(R.string.tips_and_manual_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(24.dp),
+                    )
+                }
+            }
+
             if (tips.isNotEmpty()) {
                 item {
                     Text(
@@ -182,7 +216,7 @@ fun TipsAndManualScreen(
                                         HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
                                     }
                                     SettingRow(
-                                        icon = Icons.Default.MenuBook,
+                                        icon = Icons.AutoMirrored.Filled.MenuBook,
                                         title = chapter.title,
                                         subtitle = stringResource(
                                             R.string.manual_section_count,
@@ -202,19 +236,24 @@ fun TipsAndManualScreen(
 
 /** Opens a web page in whatever browser the user has; the app itself has no network access. */
 private fun openUrl(context: Context, url: String) {
-    runCatching {
+    val _ = runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 }
 
 @Composable
-private fun TipCard(    tip: Tip,
+private fun TipCard(
+    tip: Tip,
     lang: String,
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
     val title = tip.title[lang] ?: tip.title["en"].orEmpty()
     val paragraphs = tip.body[lang] ?: tip.body["en"].orEmpty()
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        label = "TipChevronRotation",
+    )
 
     SettingsGroup {
         Column(
@@ -242,6 +281,7 @@ private fun TipCard(    tip: Tip,
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
                 )
             }
             if (expanded) {

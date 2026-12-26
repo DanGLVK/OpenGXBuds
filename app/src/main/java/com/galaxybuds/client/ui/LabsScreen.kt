@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -68,9 +69,15 @@ fun LabsScreen(
                         checked = state.gamingMode,
                         enabled = state.connected,
                         onCheckedChange = { viewModel.setGamingMode(it) },
-                        onClick = { viewModel.setGamingMode(!state.gamingMode) }
                     )
                 }
+            } else {
+                Text(
+                    text = stringResource(R.string.feature_unsupported),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
             }
 
             Spacer(Modifier.height(16.dp))

@@ -1,5 +1,6 @@
 package com.galaxybuds.client.ui
 
+import android.app.Activity
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -37,7 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,35 +56,17 @@ import com.galaxybuds.client.state.DeviceViewModel
 @Composable
 fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
-    // Ensure test is stopped when leaving the screen
+    // Ensure test is stopped when actually leaving the screen (not on rotation)
     DisposableEffect(Unit) {
         onDispose {
-            if (viewModel.uiState.value.fitTestActive) {
+            val changingConfig = (context as? Activity)?.isChangingConfigurations == true
+            if (!changingConfig && viewModel.uiState.value.fitTestActive) {
                 viewModel.setFitTestActive(false)
             }
         }
     }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "FitTestPulsator")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "PulseScale"
-    )
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "PulseAlpha"
-    )
 
     Scaffold(
         contentWindowInsets = BodyWindowInsets,
@@ -106,17 +91,10 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
         ) {
             Spacer(Modifier.height(32.dp))
 
-            // Pulsating Speaker Icon - Rigid height container
-            Box(modifier = Modifier.height(100.dp), contentAlignment = Alignment.Center) {
+            // Pulsating Speaker Icon - only animates while test is active
+            Box(modifier = Modifier.heightIn(min = 100.dp), contentAlignment = Alignment.Center) {
                 if (state.fitTestActive) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .scale(pulseScale)
-                            .alpha(pulseAlpha)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                    )
+                    FitTestPulseRing()
                 }
                 Box(
                     modifier = Modifier
@@ -138,11 +116,11 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
                 }
             }
             
-            // Description area - Oversized fixed height to prevent ANY shifting
+            // Description area - flexible minimum height for large fonts/localization
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(120.dp)
+                    .heightIn(min = 120.dp)
                     .padding(horizontal = 24.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -156,9 +134,9 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
                 }
             }
             
-            // Warning area - Reserved height for localized text
+            // Warning area - Reserved minimum height for localized text
             Box(
-                modifier = Modifier.height(48.dp).fillMaxWidth(),
+                modifier = Modifier.heightIn(min = 48.dp).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
                 // Less strict check: allow if wearing OR idle (to help if sensors are glitchy)
@@ -210,6 +188,8 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
                     label = stringResource(R.string.left),
                     side = EarSide.LEFT,
                     image = state.leftImage,
+                    deviceColor = state.deviceColor,
+                    connected = state.connected,
                     placement = state.placementL,
                     result = state.fitTestLeft
                 )
@@ -217,6 +197,8 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
                     label = stringResource(R.string.right),
                     side = EarSide.RIGHT,
                     image = state.rightImage,
+                    deviceColor = state.deviceColor,
+                    connected = state.connected,
                     placement = state.placementR,
                     result = state.fitTestRight
                 )
@@ -229,10 +211,46 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
 }
 
 @Composable
+private fun FitTestPulseRing() {
+    val infiniteTransition = rememberInfiniteTransition(label = "FitTestPulsator")
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1000),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "PulseScale"
+    )
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1000),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "PulseAlpha"
+    )
+    Box(
+        modifier = Modifier
+            .size(64.dp)
+            .graphicsLayer {
+                scaleX = pulseScale
+                scaleY = pulseScale
+                alpha = pulseAlpha
+            }
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+    )
+}
+
+@Composable
 fun FitBudItem(
     label: String,
     side: EarSide,
     image: String?,
+    deviceColor: Int = 0,
+    connected: Boolean = true,
     placement: PlacementState,
     result: FitTestDecoder.Result?
 ) {
@@ -240,25 +258,30 @@ fun FitBudItem(
         EarbudArt(
             leftImage = if (side == EarSide.LEFT) image else null,
             rightImage = if (side == EarSide.RIGHT) image else null,
-            colorInt = EarbudArtFallbackColor,
+            colorInt = if (deviceColor != 0) deviceColor else EarbudArtFallbackColor,
             size = 120.dp
         )
         Spacer(Modifier.height(12.dp))
         Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         
-        // Status area - Reserved height
-        Box(modifier = Modifier.height(24.dp), contentAlignment = Alignment.Center) {
-            val isInEar = placement == PlacementState.Wearing
+        // Status area - Reserved minimum height
+        Box(modifier = Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+            val isInEar = placement == PlacementState.Wearing || placement == PlacementState.Idle
+            val (statusRes, statusColor) = when {
+                !connected -> R.string.disconnected to MaterialTheme.colorScheme.onSurfaceVariant
+                isInEar -> R.string.in_ear to MaterialTheme.colorScheme.primary
+                else -> R.string.out_of_ear to MaterialTheme.colorScheme.error
+            }
             Text(
-                text = if (isInEar) stringResource(R.string.in_ear) else stringResource(R.string.out_of_ear),
+                text = stringResource(statusRes),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isInEar) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                color = statusColor,
             )
         }
 
-        // Result area - Rigidly reserved height
+        // Result area - Reserved minimum height
         Box(
-            modifier = Modifier.height(60.dp).padding(top = 12.dp),
+            modifier = Modifier.heightIn(min = 60.dp).padding(top = 12.dp),
             contentAlignment = Alignment.TopCenter
         ) {
             if (result != null) {

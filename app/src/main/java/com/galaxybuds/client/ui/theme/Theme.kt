@@ -119,7 +119,9 @@ fun GalaxyBudsTheme(
                 WindowCompat.enableEdgeToEdge(activity.window)
                 WindowCompat.getInsetsController(activity.window, view).apply {
                     isAppearanceLightStatusBars = !darkTheme
-                    isAppearanceLightNavigationBars = !darkTheme && !amoled
+                    // AMOLED only darkens the palette when darkTheme is true;
+                    // combining !amoled in light mode turned nav icons white on white.
+                    isAppearanceLightNavigationBars = !darkTheme
                 }
             }
             onDispose { }

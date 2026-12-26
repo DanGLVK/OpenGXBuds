@@ -91,7 +91,6 @@ fun AdvancedFeaturesScreen(
                     checked = state.sideToneEnabled,
                     enabled = state.connected,
                     onCheckedChange = { viewModel.setSidetoneEnabled(it) },
-                    onClick = { }
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
                 SettingRow(
@@ -101,7 +100,6 @@ fun AdvancedFeaturesScreen(
                     checked = state.callPathControl,
                     enabled = state.connected,
                     onCheckedChange = { viewModel.setCallPathControl(it) },
-                    onClick = { }
                 )
             }
 

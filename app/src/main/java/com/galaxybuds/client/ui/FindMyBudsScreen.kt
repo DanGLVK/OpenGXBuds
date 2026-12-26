@@ -1,6 +1,5 @@
 package com.galaxybuds.client.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,16 +58,23 @@ fun FindMyBudsScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showConfirmation by remember { mutableStateOf(false) }
 
+    LaunchedEffect(state.connected) {
+        if (!state.connected) showConfirmation = false
+    }
+
     if (showConfirmation) {
         AlertDialog(
             onDismissRequest = { showConfirmation = false },
             title = { Text(stringResource(R.string.find_my_buds_dialog_title)) },
             text = { Text(stringResource(R.string.find_my_buds_dialog_message)) },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.setSearching(true)
-                    showConfirmation = false
-                }) {
+                TextButton(
+                    onClick = {
+                        viewModel.setSearching(true)
+                        showConfirmation = false
+                    },
+                    enabled = state.connected,
+                ) {
                     Text(stringResource(R.string.play_sound))
                 }
             },
@@ -80,6 +87,7 @@ fun FindMyBudsScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel(
     }
 
     Scaffold(
+        contentWindowInsets = BodyWindowInsets,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.find_my_buds)) },
@@ -107,7 +115,7 @@ fun FindMyBudsScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel(
                             showConfirmation = true
                         }
                     },
-                    enabled = state.connected,
+                    enabled = state.connected || state.isSearching,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
@@ -180,6 +188,7 @@ fun FindMyBudsScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel(
                     label = stringResource(R.string.left),
                     side = EarSide.LEFT,
                     image = state.leftImage,
+                    deviceColor = state.deviceColor,
                     placement = state.placementL,
                     isMuted = state.isLeftMuted,
                     isSearching = state.isSearching,
@@ -190,6 +199,7 @@ fun FindMyBudsScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel(
                     label = stringResource(R.string.right),
                     side = EarSide.RIGHT,
                     image = state.rightImage,
+                    deviceColor = state.deviceColor,
                     placement = state.placementR,
                     isMuted = state.isRightMuted,
                     isSearching = state.isSearching,
@@ -208,6 +218,7 @@ fun BudStatusItem(
     label: String,
     side: EarSide,
     image: String?,
+    deviceColor: Int = 0,
     placement: PlacementState,
     isMuted: Boolean,
     isSearching: Boolean,
@@ -228,7 +239,7 @@ fun BudStatusItem(
             EarbudArt(
                 leftImage = if (side == EarSide.LEFT) image else null,
                 rightImage = if (side == EarSide.RIGHT) image else null,
-                colorInt = EarbudArtFallbackColor,
+                colorInt = if (deviceColor != 0) deviceColor else EarbudArtFallbackColor,
                 size = 130.dp
             )
             
@@ -242,7 +253,7 @@ fun BudStatusItem(
                 ) {
                     Icon(
                         imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = null,
+                        contentDescription = stringResource(if (isMuted) R.string.unmute_earbud else R.string.mute_earbud),
                         modifier = Modifier.size(24.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )

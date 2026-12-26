@@ -69,7 +69,6 @@ fun ManageConnectionsScreen(
                     checked = state.isCallsConnected,
                     enabled = state.connected,
                     onCheckedChange = { viewModel.setCallsEnabled(it) },
-                    onClick = {}
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
                 SettingRow(
@@ -78,7 +77,6 @@ fun ManageConnectionsScreen(
                     checked = state.isAudioConnected,
                     enabled = state.connected,
                     onCheckedChange = { viewModel.setAudioEnabled(it) },
-                    onClick = {}
                 )
             }
 
@@ -91,7 +89,6 @@ fun ManageConnectionsScreen(
                     checked = state.seamlessConnection,
                     enabled = state.connected,
                     onCheckedChange = { viewModel.setSeamlessConnection(it) },
-                    onClick = {}
                 )
             }
 

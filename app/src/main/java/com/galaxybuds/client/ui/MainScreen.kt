@@ -264,7 +264,6 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
                     onAmoledThemeChange = { viewModel.setAmoledTheme(it) },
                     forceAdaptive = forceAdaptive,
                     onForceAdaptiveChange = { viewModel.setForceAdaptive(it) },
-                    isSplit = true
                 )
             }
         }
@@ -568,7 +567,6 @@ fun MainHeader(
     onAmoledThemeChange: (Boolean) -> Unit,
     forceAdaptive: Boolean,
     onForceAdaptiveChange: (Boolean) -> Unit,
-    isSplit: Boolean = false
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState()
@@ -797,11 +795,18 @@ fun MainHeader(
                         checked = amoledTheme,
                         onCheckedChange = {
                             onAmoledThemeChange(it)
-                            scope.launch { sheetState.hide() }.invokeOnCompletion {
+                            scope.launch {
+                                sheetState.hide()
                                 if (!sheetState.isVisible) showMenu = false
                             }
                         },
-                        onClick = { onAmoledThemeChange(!amoledTheme) }
+                        onClick = {
+                            onAmoledThemeChange(!amoledTheme)
+                            scope.launch {
+                                sheetState.hide()
+                                if (!sheetState.isVisible) showMenu = false
+                            }
+                        }
                     )
                     SettingRow(
                         icon = Icons.Default.Info,
@@ -1082,11 +1087,18 @@ fun MainCombinedContent(
                         checked = amoledTheme,
                         onCheckedChange = {
                             onAmoledThemeChange(it)
-                            scope.launch { sheetState.hide() }.invokeOnCompletion {
+                            scope.launch {
+                                sheetState.hide()
                                 if (!sheetState.isVisible) showMenu = false
                             }
                         },
-                        onClick = { onAmoledThemeChange(!amoledTheme) }
+                        onClick = {
+                            onAmoledThemeChange(!amoledTheme)
+                            scope.launch {
+                                sheetState.hide()
+                                if (!sheetState.isVisible) showMenu = false
+                            }
+                        }
                     )
                     SettingRow(
                         icon = Icons.Default.Info,
@@ -1257,8 +1269,7 @@ fun MainSettingsList(
     // none and the entry would open an empty screen.
     val hasManuals = remember(context) { HelpRepository.hasManuals(context) }
 
-    val modifier = Modifier
-        .fillMaxSize()
+    val modifier = (if (isScrollable) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
         .background(if (amoled) Color.Black else Color.Transparent)
 
     val content = @Composable {

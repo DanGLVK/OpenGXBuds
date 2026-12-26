@@ -1,7 +1,6 @@
 package com.galaxybuds.client.ui
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -38,9 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -118,8 +114,13 @@ fun AboutAppScreen(
             )
 
             var tapCount by remember { mutableIntStateOf(0) }
+            val versionName = remember(context) {
+                runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                }.getOrNull().orEmpty().ifBlank { "1.0.0" }
+            }
             Text(
-                text = stringResource(R.string.app_version, "1.0.0"),
+                text = stringResource(R.string.app_version, versionName),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.clickable {
@@ -195,8 +196,10 @@ fun AboutAppScreen(
                     name = "Tim Schneeberger",
                     description = "Galaxy Buds Client protocol base",
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, "https://github.com/timschneeb/GalaxyBudsClient".toUri())
-                        context.startActivity(intent)
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, "https://github.com/timschneeb/GalaxyBudsClient".toUri())
+                            context.startActivity(intent)
+                        }
                     }
                 )
                 CreditItem(

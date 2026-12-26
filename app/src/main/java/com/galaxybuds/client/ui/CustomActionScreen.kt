@@ -304,7 +304,7 @@ private fun AppRow(
     ) {
         if (icon != null) {
             val sizePx = with(LocalDensity.current) { 24.dp.roundToPx() }
-            val bitmap = remember(icon) { icon.toBitmap(sizePx, sizePx) }
+            val bitmap = remember(icon, sizePx) { icon.toBitmap(sizePx, sizePx) }
             Image(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = null,
