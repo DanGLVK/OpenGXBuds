@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -23,7 +24,11 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.color.ColorProvider as DayNightColorProvider
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -61,15 +66,18 @@ class SamsungStyleBudsWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 class SamsungStyleBudsWidget : GlanceAppWidget() {
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+
     // Exact mode gives LocalSize the real grid cell dimensions, so One UI's
     // wide (6x1/4x1/3x1), small (2x1), tile (2x2), and large (4x2) layouts
     // stay correct across launchers instead of snapping to a fixed bucket.
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetSnapshot.read(context)
-        val labels = WidgetLabels.from(context)
         provideContent {
+            val revision = currentState<Preferences>()[WIDGET_REVISION_KEY] ?: 0
+            val snapshot = remember(revision) { WidgetSnapshot.read(context) }
+            val labels = remember(revision) { WidgetLabels.from(context) }
             SamsungWidgetContent(snapshot, labels)
         }
     }

@@ -3,8 +3,10 @@ package com.galaxybuds.client.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
@@ -28,8 +30,13 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.action.actionStartActivity
+import androidx.glance.currentState
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.glance.background
 import androidx.glance.unit.ColorProvider
 import androidx.glance.layout.Alignment
@@ -61,6 +68,7 @@ import com.galaxybuds.client.state.PreferencesStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -81,6 +89,7 @@ internal val WIDGET_MODES = listOf(
 )
 
 internal val KEY_NOISE_MODE = ActionParameters.Key<String>("widget_noise_mode")
+internal val WIDGET_REVISION_KEY = intPreferencesKey("widget_revision")
 
 data class WidgetSnapshot(
     val connected: Boolean,
@@ -167,12 +176,14 @@ class EarbudsControlWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 class EarbudsControlWidget : GlanceAppWidget() {
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
     override val sizeMode: SizeMode = SizeMode.Responsive(BUCKETS)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetSnapshot.read(context)
-        val labels = WidgetLabels.from(context)
         provideContent {
+            val revision = currentState<Preferences>()[WIDGET_REVISION_KEY] ?: 0
+            val snapshot = remember(revision) { WidgetSnapshot.read(context) }
+            val labels = remember(revision) { WidgetLabels.from(context) }
             GlanceTheme {
                 WidgetContent(snapshot, labels)
             }
@@ -276,6 +287,7 @@ internal object WidgetActions {
 }
 
 object EarbudsWidgetUpdater {
+    private const val TAG = "WidgetUpdater"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val updateMutex = Mutex()
 
@@ -296,8 +308,8 @@ object EarbudsWidgetUpdater {
         started = true
         val appContext = context.applicationContext
         scope.launch {
-            BluetoothManager.connectionState.collect {
-                refreshIfChanged(appContext)
+            BluetoothManager.connectionState.collect { connected ->
+                refreshWithRetry(appContext, "connection=$connected")
             }
         }
     }
@@ -306,7 +318,25 @@ object EarbudsWidgetUpdater {
     fun requestUpdate(context: Context) {
         val appContext = context.applicationContext
         scope.launch {
-            refreshIfChanged(appContext)
+            refreshWithRetry(appContext, "state")
+        }
+    }
+
+    private suspend fun refreshWithRetry(appContext: Context, reason: String) {
+        var attempt = 1
+        while (true) {
+            try {
+                refreshIfChanged(appContext)
+                return
+            } catch (t: Throwable) {
+                // A transient Glance/WorkManager startup failure must not kill
+                // the connection collector; otherwise later connects never
+                // refresh the widget.
+                Log.w(TAG, "refresh($reason) attempt $attempt failed", t)
+                if (attempt >= 6) return
+                delay(1000L * attempt)
+                attempt++
+            }
         }
     }
 
@@ -315,6 +345,7 @@ object EarbudsWidgetUpdater {
             val snapshot = WidgetSnapshot.read(appContext)
             val key = snapshot.toString()
             if (key == lastKey) return@withLock
+            Log.i(TAG, "Updating widgets: connected=${snapshot.connected} key=$key")
             updateInstalled(appContext)
             lastKey = key
         }
@@ -324,11 +355,25 @@ object EarbudsWidgetUpdater {
     suspend fun updateInstalled(context: Context) {
         val appContext = context.applicationContext
         val manager = GlanceAppWidgetManager(appContext)
-        if (manager.getGlanceIds(EarbudsControlWidget::class.java).isNotEmpty()) {
-            EarbudsControlWidget().updateAll(appContext)
-        }
-        if (manager.getGlanceIds(SamsungStyleBudsWidget::class.java).isNotEmpty()) {
-            SamsungStyleBudsWidget().updateAll(appContext)
+        updateClass(appContext, manager, EarbudsControlWidget::class.java, EarbudsControlWidget())
+        updateClass(appContext, manager, SamsungStyleBudsWidget::class.java, SamsungStyleBudsWidget())
+    }
+
+    private suspend fun updateClass(
+        context: Context,
+        manager: GlanceAppWidgetManager,
+        widgetClass: Class<out GlanceAppWidget>,
+        widget: GlanceAppWidget,
+    ) {
+        val ids = manager.getGlanceIds(widgetClass)
+        for (glanceId in ids) {
+            // Glance sessions keep the original provideContent lambda. Bumping
+            // the revision read via currentState forces it to re-read the
+            // fresh source snapshot instead of re-sending the first frame.
+            updateAppWidgetState(context, glanceId) { prefs ->
+                prefs[WIDGET_REVISION_KEY] = (prefs[WIDGET_REVISION_KEY] ?: 0) + 1
+            }
+            widget.update(context, glanceId)
         }
     }
 }
