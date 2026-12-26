@@ -87,13 +87,13 @@ fun ManualChapterScreen(
                 bottom = 48.dp + navigationBarInset(),
             ),
         ) {
-            chapter.sections.forEach { section ->
+            chapter.sections.forEachIndexed { sectionIndex, section ->
                 // A section header that merely repeats the chapter title adds
                 // nothing; the top bar already shows it.
                 if (section.title.isNotBlank() &&
                     !section.title.equals(chapter.title, ignoreCase = true)
                 ) {
-                    item(key = "h-${section.title}") {
+                    item(key = "h-$sectionIndex") {
                         Text(
                             text = section.title,
                             style = MaterialTheme.typography.titleMedium,

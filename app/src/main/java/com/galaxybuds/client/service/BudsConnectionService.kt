@@ -211,12 +211,17 @@ class BudsConnectionService : Service() {
     }
 
     private fun startForegroundCompat(waiting: Boolean) {
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            buildNotification(waiting),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        )
+        runCatching {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                buildNotification(waiting),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
+        }.onFailure { e ->
+            android.util.Log.w("BudsConnectionService", "startForeground failed: ${e.message}")
+            stopSelf()
+        }
     }
 
     /** Updates the ongoing foreground notification in place. */
@@ -292,10 +297,14 @@ class BudsConnectionService : Service() {
         private const val MAX_RETRY_MS = 300_000L
 
         fun start(context: Context) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, BudsConnectionService::class.java)
-            )
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, BudsConnectionService::class.java)
+                )
+            }.onFailure { e ->
+                android.util.Log.w("BudsConnectionService", "startForegroundService failed: ${e.message}")
+            }
         }
 
         fun stop(context: Context) {

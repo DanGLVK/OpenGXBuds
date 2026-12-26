@@ -212,8 +212,10 @@ fun NotificationSettingsScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { isSearchActive = true }) {
-                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
+                        if (isPermissionEnabled) {
+                            IconButton(onClick = { isSearchActive = true }) {
+                                Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
+                            }
                         }
                     },
                 )

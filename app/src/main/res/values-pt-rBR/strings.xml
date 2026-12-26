@@ -280,4 +280,14 @@
     <string name="manual_credits_title">Conteúdo do manual do usuário</string>
     <string name="manual_credits_content">As páginas do manual são reproduzidas dos guias que a Samsung publica para cada modelo Galaxy Buds (downloadcenter.samsung.com). Elas continuam sendo propriedade da Samsung Electronics Co., Ltd. São geradas localmente a partir dos arquivos publicados pela Samsung, e não distribuídas com o código-fonte; qualquer uma delas será removida a pedido. As dicas usam o texto do aplicativo Galaxy Wearable.</string>
     <string name="manual_open_online">Abrir o manual no site da Samsung</string>
+    <string name="restore_confirm_title">Restaurar fones?</string>
+    <string name="restore_confirm_desc">Isso restaura os fones para as configurações de fábrica e apaga ajustes e pareamentos salvos. Você precisará pareá-los novamente.</string>
+    <string name="setup_error_timeout">Não foi possível conectar aos fones a tempo. Verifique se estão por perto e fora do estojo.</string>
+    <string name="setup_unknown_error">Erro desconhecido</string>
+    <string name="setup_no_devices">Nenhum Galaxy Buds pareado encontrado.</string>
+    <string name="search_no_results">Nenhuma configuração encontrada.</string>
+    <string name="feature_unsupported">Não suportado por este modelo de fones.</string>
+    <string name="tips_and_manual_empty">Nenhuma dica ou manual está incluído nesta compilação.</string>
+    <string name="mute_earbud">Silenciar fone</string>
+    <string name="unmute_earbud">Reativar som do fone</string>
 </resources>

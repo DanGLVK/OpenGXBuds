@@ -114,7 +114,7 @@ object CustomActionExecutor {
     }
 
     private fun launchShortcut(action: CustomAction.LaunchShortcut) {
-        val intent = runCatching { Intent.parseUri(action.intentUri, 0) }.getOrNull()
+        val intent = runCatching { Intent.parseUri(action.intentUri, Intent.URI_INTENT_SCHEME) }.getOrNull()
         // Stored entries can go stale: the app was uninstalled, the shortcut was
         // removed, or — common for static shortcuts — its target activity is not
         // exported, which the package manager does not report to other apps until

@@ -97,6 +97,8 @@ fun SetupFlowScreen(
     var selectedDevice by remember { mutableStateOf<DiscoveredDevice?>(null) }
     var devices by remember { mutableStateOf(emptyList<DiscoveredDevice>()) }
     var loading by remember { mutableStateOf(true) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    var connectTimedOut by remember { mutableStateOf(false) }
     
     val bluetoothAdapter: BluetoothAdapter? = remember {
         val manager = context.getSystemService(android.content.Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager
@@ -135,6 +137,7 @@ fun SetupFlowScreen(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val hasPermission = result.values.all { it }
             if (hasPermission) {
+                permissionDenied = false
                 // The result callback is not a suspend context, so the binder
                 // call to bondedDevices needs its own coroutine.
                 permissionScope.launch {
@@ -142,6 +145,9 @@ fun SetupFlowScreen(
                     devices = withContext(Dispatchers.IO) { DeviceDiscovery.getBondedDevices(context) }
                     loading = false
                 }
+            } else {
+                permissionDenied = true
+                loading = false
             }
         }
     }
@@ -151,11 +157,13 @@ fun SetupFlowScreen(
             if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 permissionLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN))
             } else {
+                permissionDenied = false
                 loading = true
                 devices = withContext(Dispatchers.IO) { DeviceDiscovery.getBondedDevices(context) }
                 loading = false
             }
         } else {
+            permissionDenied = false
             loading = true
             devices = withContext(Dispatchers.IO) { DeviceDiscovery.getBondedDevices(context) }
             loading = false
@@ -204,21 +212,43 @@ fun SetupFlowScreen(
                 SetupStep.Selection -> SelectionStep(
                     devices = devices,
                     loading = loading,
+                    permissionDenied = permissionDenied,
+                    onRequestPermission = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            permissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.BLUETOOTH_CONNECT,
+                                    Manifest.permission.BLUETOOTH_SCAN,
+                                )
+                            )
+                        }
+                    },
                     onDeviceSelected = { device ->
                         selectedDevice = device
+                        connectTimedOut = false
                         viewModel.connectToDevice(device.address, device.model, device.name)
                         currentStep = SetupStep.Connecting
                     }
                 )
                 SetupStep.Connecting -> ConnectingStep(
                     state = state,
-                    onSuccess = { currentStep = SetupStep.Result },
-                    onError = { currentStep = SetupStep.Result }
+                    onSuccess = {
+                        connectTimedOut = false
+                        currentStep = SetupStep.Result
+                    },
+                    onError = { timedOut ->
+                        connectTimedOut = timedOut
+                        currentStep = SetupStep.Result
+                    }
                 )
                 SetupStep.Result -> ResultStep(
                     state = state,
+                    timedOut = connectTimedOut,
                     onFinish = { selectedDevice?.let { onFinished(it) } },
-                    onRetry = { currentStep = SetupStep.Selection }
+                    onRetry = {
+                        connectTimedOut = false
+                        currentStep = SetupStep.Selection
+                    }
                 )
             }
         }
@@ -237,7 +267,7 @@ fun WelcomeStep(state: DeviceViewModel.UiState) {
         EarbudArt(
             leftImage = state.leftImage ?: "left_pro",
             rightImage = state.rightImage ?: "right_pro",
-            colorInt = if (state.deviceColor != 0) state.deviceColor else 0,
+            colorInt = if (state.deviceColor != 0) state.deviceColor else EarbudArtFallbackColor,
             size = 200.dp
         )
         Spacer(Modifier.height(48.dp))
@@ -309,6 +339,8 @@ fun BluetoothStep(
 fun SelectionStep(
     devices: List<DiscoveredDevice>,
     loading: Boolean,
+    permissionDenied: Boolean = false,
+    onRequestPermission: () -> Unit = {},
     onDeviceSelected: (DiscoveredDevice) -> Unit
 ) {
     Column(
@@ -332,10 +364,31 @@ fun SelectionStep(
         )
         Spacer(Modifier.height(32.dp))
 
-        if (loading) {
-            CircularProgressIndicator()
-        } else {
-            LazyColumn(
+        when {
+            loading -> CircularProgressIndicator()
+            permissionDenied -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(top = 24.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.bluetooth_permission_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = onRequestPermission) {
+                    Text(stringResource(R.string.grant_permission))
+                }
+            }
+            devices.isEmpty() -> Text(
+                text = stringResource(R.string.setup_no_devices),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 24.dp),
+            )
+            else -> LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -374,14 +427,17 @@ fun DeviceRow(device: DiscoveredDevice, onClick: () -> Unit) {
 fun ConnectingStep(
     state: DeviceViewModel.UiState,
     onSuccess: () -> Unit,
-    onError: () -> Unit
+    onError: (timedOut: Boolean) -> Unit
 ) {
     LaunchedEffect(state.connected, state.error) {
         if (state.connected) {
             delay(1000)
             onSuccess()
         } else if (state.error != null) {
-            onError()
+            onError(false)
+        } else {
+            delay(15_000)
+            onError(true)
         }
     }
 
@@ -399,6 +455,7 @@ fun ConnectingStep(
 @Composable
 fun ResultStep(
     state: DeviceViewModel.UiState,
+    timedOut: Boolean = false,
     onFinish: () -> Unit,
     onRetry: () -> Unit
 ) {
@@ -424,7 +481,12 @@ fun ResultStep(
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            text = if (isSuccess) stringResource(R.string.setup_success_desc) else (state.error ?: "Unknown error"),
+            text = when {
+                isSuccess -> stringResource(R.string.setup_success_desc)
+                state.error != null -> state.error
+                timedOut -> stringResource(R.string.setup_error_timeout)
+                else -> stringResource(R.string.setup_unknown_error)
+            },
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant

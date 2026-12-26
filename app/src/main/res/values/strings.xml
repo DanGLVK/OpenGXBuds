@@ -280,4 +280,14 @@
     <string name="manual_credits_title">User manual content</string>
     <string name="manual_credits_content">The user guide pages are reproduced from the guides Samsung publishes for each Galaxy Buds model (downloadcenter.samsung.com). They remain the copyright of Samsung Electronics Co., Ltd. They are generated locally from Samsung\'s published files rather than distributed with the source, and any of them will be removed on request. Tips are the wording Samsung uses in the Galaxy Wearable app.</string>
     <string name="manual_open_online">Open Samsung&#8217;s manual page</string>
+    <string name="restore_confirm_title">Reset earbuds?</string>
+    <string name="restore_confirm_desc">This restores the earbuds to factory settings and clears saved settings and pairings. You will need to pair them again.</string>
+    <string name="setup_error_timeout">Could not connect to the earbuds in time. Make sure they are nearby and out of the case.</string>
+    <string name="setup_unknown_error">Unknown error</string>
+    <string name="setup_no_devices">No paired Galaxy Buds found.</string>
+    <string name="search_no_results">No matching settings found.</string>
+    <string name="feature_unsupported">Not supported by this earbud model.</string>
+    <string name="tips_and_manual_empty">No tips or user guides are bundled in this build.</string>
+    <string name="mute_earbud">Mute earbud</string>
+    <string name="unmute_earbud">Unmute earbud</string>
 </resources>

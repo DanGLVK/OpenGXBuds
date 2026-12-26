@@ -5,7 +5,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -51,7 +49,6 @@ import com.galaxybuds.client.R
 import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.core.NoiseControlCycleMode
 import com.galaxybuds.client.core.TouchOption
-import com.galaxybuds.client.model.label
 import com.galaxybuds.client.state.DeviceViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -159,13 +156,25 @@ fun TouchHoldSection(
                         else -> NoiseControlCycleMode.AncAmb
                     }
 
-                    CycleOptionRow("${stringResource(R.string.noise_anc)} / ${stringResource(R.string.noise_ambient)}", currentCycle == NoiseControlCycleMode.AncAmb) {
+                    CycleOptionRow(
+                        label = "${stringResource(R.string.noise_anc)} / ${stringResource(R.string.noise_ambient)}",
+                        selected = currentCycle == NoiseControlCycleMode.AncAmb,
+                        enabled = enabled,
+                    ) {
                         viewModel.setNoiseControlCycle(isLeft, NoiseControlCycleMode.AncAmb)
                     }
-                    CycleOptionRow("${stringResource(R.string.noise_anc)} / ${stringResource(R.string.noise_off)}", currentCycle == NoiseControlCycleMode.AncOff) {
+                    CycleOptionRow(
+                        label = "${stringResource(R.string.noise_anc)} / ${stringResource(R.string.noise_off)}",
+                        selected = currentCycle == NoiseControlCycleMode.AncOff,
+                        enabled = enabled,
+                    ) {
                         viewModel.setNoiseControlCycle(isLeft, NoiseControlCycleMode.AncOff)
                     }
-                    CycleOptionRow("${stringResource(R.string.noise_ambient)} / ${stringResource(R.string.noise_off)}", currentCycle == NoiseControlCycleMode.AmbOff) {
+                    CycleOptionRow(
+                        label = "${stringResource(R.string.noise_ambient)} / ${stringResource(R.string.noise_off)}",
+                        selected = currentCycle == NoiseControlCycleMode.AmbOff,
+                        enabled = enabled,
+                    ) {
                         viewModel.setNoiseControlCycle(isLeft, NoiseControlCycleMode.AmbOff)
                     }
                 }
@@ -197,7 +206,7 @@ fun TouchHoldSection(
                 // Native meaning of the "other" slot on older models (wire bytes 5/6).
                 TouchOptionRow(
                     icon = Icons.Default.InterpreterMode,
-                    label = TouchOption.OtherL.toLocalizedName(isLeft, state.model),
+                    label = otherOption.toLocalizedName(isLeft, state.model),
                     selected = selected == otherOption && customAction == null,
                     enabled = enabled,
                     onClick = {
@@ -223,37 +232,51 @@ fun TouchHoldSection(
             // Custom action: programs the "other" slot so the firmware reports the
             // long-press to the app (SET_TOUCHPAD_OTHER_OPTION / MsgId 147), which
             // then launches the configured app / app shortcut / device event.
+            // DeviceViewModel.setCustomAction() switches the bud to otherOption
+            // once an action is actually saved, avoiding unintended changes if
+            // the user backs out without picking one.
             TouchOptionRow(
                 icon = Icons.Default.TouchApp,
                 label = stringResource(R.string.custom_action),
                 subLabel = rememberActionLabel(context, customAction)
                     ?: stringResource(R.string.custom_action_none),
-                selected = selected == otherOption && (isSpotifyModel || customAction != null),
+                selected = selected == otherOption && customAction != null,
                 enabled = enabled,
-                onClick = { onSelect(otherOption); onCustomActionClick(isLeft) }
+                onClick = { onCustomActionClick(isLeft) }
             )
         }
     }
 }
 
 @Composable
-fun CycleOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
+fun CycleOptionRow(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .selectable(selected = selected, onClick = onClick)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = androidx.compose.ui.semantics.Role.RadioButton,
+                onClick = onClick,
+            )
             .padding(start = 56.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = label, 
-            style = MaterialTheme.typography.bodyMedium, 
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         )
         RadioButton(
             selected = selected,
-            onClick = onClick,
+            enabled = enabled,
+            onClick = null,
             // Keep the 48dp minimum touch target; only the visual is shrunk by
             // the parent Row's own sizing.
             modifier = Modifier.size(48.dp)
@@ -273,7 +296,12 @@ fun TouchOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = androidx.compose.ui.semantics.Role.RadioButton,
+                onClick = onClick,
+            )
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -285,22 +313,22 @@ fun TouchOptionRow(
         )
         Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
             Text(
-                text = label, 
+                text = label,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                color = MaterialTheme.colorScheme.onSurface,
             )
             if (subLabel != null) {
                 Text(
-                    text = subLabel, 
-                    style = MaterialTheme.typography.bodySmall, 
-                    color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                    text = subLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
         }
         RadioButton(
             selected = selected,
             enabled = enabled,
-            onClick = onClick
+            onClick = null,
         )
     }
 }

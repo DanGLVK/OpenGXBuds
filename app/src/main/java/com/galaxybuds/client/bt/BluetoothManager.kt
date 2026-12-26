@@ -153,7 +153,7 @@ object BluetoothManager {
                 // retry loop. Tearing down and re-opening an already healthy
                 // socket made the earbuds appear to drop on their own, and cost
                 // a full reconnect each time.
-                if (isConnected && connectedAddress == macAddress) return@withLock
+                if (isConnected && connectedAddress.equals(macAddress, ignoreCase = true)) return@withLock
 
                 try {
                     // Silent cleanup: this is not a user-visible disconnect, and
@@ -224,7 +224,7 @@ object BluetoothManager {
      *
      * @return true when a socket was actually open
      */
-    private fun teardownConnection(): Boolean {
+    private suspend fun teardownConnection(): Boolean {
         val closing = socket
         val hadSocket = closing != null
         connCheckJob?.cancel()
@@ -243,16 +243,10 @@ object BluetoothManager {
         transmitterQueue.clear()
         DeviceSpecHelper.resetCachedRevisions()
 
-        // Only reset the write position if the decode loop isn't holding the
-        // lock right now — clobbering `incomingWritePos` from outside the lock
-        // corrupts an in-flight compaction.
-        val locked = bufferMutex.tryLock()
-        try {
-            if (locked) incomingWritePos = 0
-        } finally {
-            if (locked) {
-                try { bufferMutex.unlock() } catch (_: Exception) {}
-            }
+        // Always reset the incoming frame buffer under its mutex so stale
+        // partial bytes from the previous connection cannot corrupt the next.
+        bufferMutex.withLock {
+            incomingWritePos = 0
         }
         return hadSocket
     }
@@ -262,7 +256,7 @@ object BluetoothManager {
      *   caller is about to emit Connecting, and a Disconnected in between made
      *   the UI flash "disconnected" and wipe the battery display.
      */
-    private fun disconnectInternal(notify: Boolean = true) {
+    private suspend fun disconnectInternal(notify: Boolean = true) {
         teardownConnection()
         setConnected(false)
         if (notify) {
@@ -322,7 +316,7 @@ object BluetoothManager {
                 val s = socket
 
                 if (s == null || !s.isConnected) {
-                    handleDisconnection("Socket disconnected")
+                    handleDisconnection(s, "Socket disconnected")
                     break
                 }
 
@@ -334,7 +328,7 @@ object BluetoothManager {
                 // the UI is actually waiting for packets — an idle background
                 // link is not a dead one.
                 if (expectingData && now - lastDataTime > 45_000) {
-                    handleDisconnection("Connection timed out (no data for 45s)")
+                    handleDisconnection(s, "Connection timed out (no data for 45s)")
                     break
                 }
 
@@ -356,13 +350,17 @@ object BluetoothManager {
         writerJob = scope.launch { bluetoothWriteLoop() }
     }
 
-    private fun handleDisconnection(reason: String) {
-        // Every drop is reported: without the reason there is no way to tell a
-        // dead socket from the idle timeout, and these lines are cheap.
-        Log.w(TAG, "connection lost: $reason")
-        teardownConnection()
-        setConnected(false)
-        emitEvent(Event.Disconnected(reason))
+    private suspend fun handleDisconnection(expectedSocket: BluetoothSocket?, reason: String) {
+        socketMutex.withLock {
+            // A late fault from an already-replaced socket must not tear down
+            // a freshly established connection.
+            if (expectedSocket != null && socket !== expectedSocket) return@withLock
+            if (expectedSocket == null && socket == null) return@withLock
+            Log.w(TAG, "connection lost: $reason")
+            teardownConnection()
+            setConnected(false)
+            emitEvent(Event.Disconnected(reason))
+        }
     }
 
     /**
@@ -379,7 +377,7 @@ object BluetoothManager {
         val inputStream = try {
             s.inputStream
         } catch (e: IOException) {
-            handleDisconnection("Read error: ${e.message}")
+            handleDisconnection(s, "Read error: ${e.message}")
             return
         }
 
@@ -392,17 +390,17 @@ object BluetoothManager {
                 throw e
             } catch (e: IOException) {
                 // "socket closed" from teardown must not be reported as a fault.
-                if (socket === s) handleDisconnection("Read error: ${e.message}")
+                if (socket === s) handleDisconnection(s, "Read error: ${e.message}")
                 return
             } catch (e: Exception) {
                 if (socket === s) {
-                    handleDisconnection("Read error: ${e.javaClass.simpleName}: ${e.message}")
+                    handleDisconnection(s, "Read error: ${e.javaClass.simpleName}: ${e.message}")
                 }
                 return
             }
 
             if (read < 0) {
-                if (socket === s) handleDisconnection("Read error: end of stream")
+                if (socket === s) handleDisconnection(s, "Read error: end of stream")
                 return
             }
             if (read == 0) continue
@@ -429,7 +427,7 @@ object BluetoothManager {
         val outputStream = try {
             s.outputStream
         } catch (e: IOException) {
-            handleDisconnection("Write error: ${e.message}")
+            handleDisconnection(s, "Write error: ${e.message}")
             return
         }
 
@@ -446,7 +444,7 @@ object BluetoothManager {
      *
      * @return false when the socket failed and the connection was torn down.
      */
-    private fun drainTransmitterQueue(s: BluetoothSocket, outputStream: OutputStream): Boolean {
+    private suspend fun drainTransmitterQueue(s: BluetoothSocket, outputStream: OutputStream): Boolean {
         if (transmitterQueue.isEmpty()) return true
         val batch = ByteArrayOutputStream(256)
         while (true) {
@@ -459,7 +457,7 @@ object BluetoothManager {
             true
         } catch (e: IOException) {
             // A close from teardown is not a write fault.
-            if (socket === s) handleDisconnection("Write error: ${e.message}")
+            if (socket === s) handleDisconnection(s, "Write error: ${e.message}")
             false
         }
     }

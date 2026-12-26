@@ -4,12 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -88,16 +88,9 @@ fun NavigationState.toEntries(
         )
     }
 
-    // Returning a fresh SnapshotStateList on every composition made NavDisplay
-    // see `entries` as changed each time. The identity is now held in snapshot
-    // state and only replaced when the contents actually differ.
-    return remember {
-        mutableStateListOf<NavEntry<NavKey>>()
-    }.also { out ->
-        val current = stacksInUse.flatMap { decoratedEntries[it] ?: emptyList() }
-        if (out != current) {
-            out.clear()
-            out.addAll(current)
-        }
-    }
+    // Build a new SnapshotStateList only when the flattened entry list actually
+    // changes, avoiding both per-composition churn and mutating snapshot state
+    // inside composition.
+    val current = stacksInUse.flatMap { decoratedEntries[it] ?: emptyList() }
+    return remember(current) { current.toMutableStateList() }
 }
