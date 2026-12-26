@@ -396,13 +396,15 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun loadInitialState(): UiState {
         val address = PreferencesStore.deviceAddress
-        val modelName = PreferencesStore.deviceModel
+        // Prefer the per-address profile so a stale global cannot attribute one
+        // device's model/name to another device's cached state.
+        val modelName = address?.let { PreferencesStore.getDeviceCache(it, "model") } ?: PreferencesStore.deviceModel
         if (address != null && modelName != null) {
             val model = Models.entries.firstOrNull { it.name == modelName } ?: Models.NULL
             return UiState(
                 connected = BluetoothManager.isConnected,
                 model = model,
-                deviceName = PreferencesStore.deviceName ?: PreferencesStore.getDeviceCache(address, "name"),
+                deviceName = PreferencesStore.getDeviceCache(address, "name") ?: PreferencesStore.deviceName,
                 serialLeft = PreferencesStore.getDeviceCache(address, "serialL"),
                 serialRight = PreferencesStore.getDeviceCache(address, "serialR"),
                 hardwareVersion = PreferencesStore.getDeviceCache(address, "hwRev"),
@@ -973,12 +975,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             else adapter?.getRemoteDevice(address)?.let { DeviceDiscovery.displayName(it) }
         }.getOrNull()
         val resolvedName = liveName ?: name
-        if (liveName != null && PreferencesStore.deviceName != liveName) {
-            PreferencesStore.deviceName = liveName
-        }
-        if (resolvedName != null) {
-            PreferencesStore.setDeviceCache(address, "name", resolvedName)
-        }
+        // Cache this device's identity under its own address so switching
+        // between paired earbuds keeps model and name separate.
+        PreferencesStore.cacheDeviceIdentity(address, model.name, resolvedName)
 
         // Load cached device info
         _uiState.value = _uiState.value.copy(

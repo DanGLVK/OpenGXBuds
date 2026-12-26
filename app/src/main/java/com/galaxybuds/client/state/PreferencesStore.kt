@@ -2,6 +2,7 @@ package com.galaxybuds.client.state
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.Locale
 
 /**
  * App settings, stored in SharedPreferences (settings survive reboots like the C# Settings.data).
@@ -10,6 +11,12 @@ object PreferencesStore {
     private const val PREFS_NAME = "galaxy_buds_client"
     private const val KEY_POLICIES = "notification_policies"
     private const val KEY_LANGUAGES = "notification_languages"
+    private const val KEY_DEVICE_ADDRESS = "device_address"
+    private const val KEY_DEVICE_MODEL = "device_model"
+    private const val KEY_DEVICE_DISPLAY_NAME = "device_display_name"
+    private const val KEY_DEVICE_NAME = "device_name"
+    private const val KEY_HAS_SELECTED_DEVICE = "device_selected"
+    private const val KEY_KNOWN_DEVICES = "known_devices"
 
     private lateinit var prefs: SharedPreferences
 
@@ -18,24 +25,26 @@ object PreferencesStore {
     }
 
     var deviceAddress: String?
-        get() = prefs.getString("device_address", null)
-        set(value) { prefs.edit().putString("device_address", value).apply() }
+        get() = prefs.getString(KEY_DEVICE_ADDRESS, null)?.let(::normalizeAddress)
+        set(value) {
+            prefs.edit().putString(KEY_DEVICE_ADDRESS, value?.let(::normalizeAddress)).apply()
+        }
 
     var deviceModel: String?
-        get() = prefs.getString("device_model", null)
-        set(value) { prefs.edit().putString("device_model", value).apply() }
+        get() = prefs.getString(KEY_DEVICE_MODEL, null)
+        set(value) { prefs.edit().putString(KEY_DEVICE_MODEL, value).apply() }
 
     var deviceDisplayName: String?
-        get() = prefs.getString("device_display_name", null)
-        set(value) { prefs.edit().putString("device_display_name", value).apply() }
+        get() = prefs.getString(KEY_DEVICE_DISPLAY_NAME, null)
+        set(value) { prefs.edit().putString(KEY_DEVICE_DISPLAY_NAME, value).apply() }
 
     var deviceName: String?
-        get() = prefs.getString("device_name", null)
-        set(value) { prefs.edit().putString("device_name", value).apply() }
+        get() = prefs.getString(KEY_DEVICE_NAME, null)
+        set(value) { prefs.edit().putString(KEY_DEVICE_NAME, value).apply() }
 
     var hasSelectedDevice: Boolean
-        get() = prefs.getBoolean("device_selected", false)
-        set(value) { prefs.edit().putBoolean("device_selected", value).apply() }
+        get() = prefs.getBoolean(KEY_HAS_SELECTED_DEVICE, false)
+        set(value) { prefs.edit().putBoolean(KEY_HAS_SELECTED_DEVICE, value).apply() }
 
     var isAmoledTheme: Boolean
         get() = prefs.getBoolean("amoled_theme", false)
@@ -139,8 +148,13 @@ object PreferencesStore {
         prefs.edit().remove(KEY_LANGUAGES).apply()
     }
 
-    fun getDeviceCache(address: String, key: String): String? =
-        prefs.getString(cacheKey(address, key), null)
+    fun getDeviceCache(address: String, key: String): String? {
+        val value = prefs.getString(cacheKey(address, key), null)
+        if (value != null) return value
+        // Preserve data written before addresses were canonicalized.
+        val rawKey = legacyCacheKey(address, key)
+        return if (rawKey != cacheKey(address, key)) prefs.getString(rawKey, null) else null
+    }
 
     fun setDeviceCache(address: String, key: String, value: String?) {
         setDeviceCaches(address) { it[key] = value }
@@ -153,17 +167,115 @@ object PreferencesStore {
      * status packet, each its own disk-backed write.
      */
     fun setDeviceCaches(address: String, mutate: (MutableMap<String, String?>) -> Unit) {
+        val normalized = normalizeAddress(address)
+        if (normalized.isEmpty()) return
         val editor = prefs.edit()
         val scratch = HashMap<String, String?>()
         mutate(scratch)
         for ((key, value) in scratch) {
-            if (value == null) editor.remove(cacheKey(address, key))
-            else editor.putString(cacheKey(address, key), value)
+            if (value == null) editor.remove(cacheKey(normalized, key))
+            else editor.putString(cacheKey(normalized, key), value)
+        }
+        editor.putStringSet(KEY_KNOWN_DEVICES, knownDevices() + normalized)
+        editor.apply()
+    }
+
+    /**
+     * Stores a device's model/name under its own address so selecting another
+     * earbud cannot reuse or overwrite this device's cached identity.
+     */
+    fun cacheDeviceIdentity(address: String, model: String?, name: String?) {
+        val normalized = normalizeAddress(address)
+        if (normalized.isEmpty()) return
+        setDeviceCaches(normalized) {
+            if (model != null) it["model"] = model
+            if (name != null) it["name"] = name
+        }
+        if (this.deviceAddress == normalized) {
+            val editor = prefs.edit()
+            if (model != null) editor.putString(KEY_DEVICE_MODEL, model)
+            if (name != null) {
+                editor.putString(KEY_DEVICE_NAME, name)
+                editor.putString(KEY_DEVICE_DISPLAY_NAME, name)
+            }
+            editor.apply()
+        }
+    }
+
+    /** Makes [address] the active device and records its identity in one write. */
+    fun selectDevice(address: String, model: String, name: String?) {
+        val normalized = normalizeAddress(address)
+        if (normalized.isEmpty()) return
+        val known = knownDevices() + normalized
+        val editor = prefs.edit()
+            .putString(KEY_DEVICE_ADDRESS, normalized)
+            .putString(KEY_DEVICE_MODEL, model)
+            .putString(KEY_DEVICE_NAME, name)
+            .putString(KEY_DEVICE_DISPLAY_NAME, name)
+            .putBoolean(KEY_HAS_SELECTED_DEVICE, true)
+            .putString(cacheKey(normalized, "model"), model)
+            .putStringSet(KEY_KNOWN_DEVICES, known)
+        if (name != null) editor.putString(cacheKey(normalized, "name"), name)
+        else editor.remove(cacheKey(normalized, "name"))
+        editor.apply()
+    }
+
+    /** Clears only the active selection; every device cache entry is retained. */
+    fun clearSelectedDevice() {
+        prefs.edit()
+            .remove(KEY_DEVICE_ADDRESS)
+            .remove(KEY_DEVICE_MODEL)
+            .remove(KEY_DEVICE_NAME)
+            .remove(KEY_DEVICE_DISPLAY_NAME)
+            .putBoolean(KEY_HAS_SELECTED_DEVICE, false)
+            .apply()
+    }
+
+    /**
+     * Forgets one device: removes only that address's cache namespace and
+     * clears the active selection if it pointed at that device. Other paired
+     * devices keep their settings untouched.
+     */
+    fun forgetDevice(address: String) {
+        val normalized = normalizeAddress(address)
+        val prefixes = setOf(
+            cachePrefix(normalized),
+            legacyCachePrefix(address),
+        )
+        val editor = prefs.edit()
+        for (key in prefs.all.keys) {
+            if (prefixes.any { key.startsWith(it) }) editor.remove(key)
+        }
+        val known = knownDevices().toMutableSet().apply {
+            remove(normalized)
+            remove(address)
+        }
+        editor.putStringSet(KEY_KNOWN_DEVICES, known)
+        if (this.deviceAddress == normalized) {
+            editor.remove(KEY_DEVICE_ADDRESS)
+                .remove(KEY_DEVICE_MODEL)
+                .remove(KEY_DEVICE_NAME)
+                .remove(KEY_DEVICE_DISPLAY_NAME)
+                .putBoolean(KEY_HAS_SELECTED_DEVICE, false)
         }
         editor.apply()
     }
 
-    private fun cacheKey(address: String, key: String) = "cache_${address}_$key"
+    fun knownDeviceAddresses(): Set<String> = knownDevices()
+
+    private fun knownDevices(): Set<String> =
+        prefs.getStringSet(KEY_KNOWN_DEVICES, emptySet()).orEmpty().toSet()
+
+    private fun normalizeAddress(address: String): String =
+        address.trim().uppercase(Locale.ROOT)
+
+    private fun cachePrefix(address: String) = "cache_${normalizeAddress(address)}_"
+
+    private fun cacheKey(address: String, key: String) = "${cachePrefix(address)}$key"
+
+    private fun legacyCachePrefix(address: String) = "cache_${address}_"
+
+    private fun legacyCacheKey(address: String, key: String) = "${legacyCachePrefix(address)}$key"
 
     private fun serializePolicies(policies: Map<String, Int>): String =
         policies.entries.joinToString(";") { "${it.key}:${it.value}" }

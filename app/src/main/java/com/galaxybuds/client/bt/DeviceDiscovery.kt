@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.device.DeviceSpecHelper
+import com.galaxybuds.client.state.PreferencesStore
 
 data class DiscoveredDevice(
     val name: String,
@@ -39,7 +40,13 @@ object DeviceDiscovery {
 
         val result = mutableListOf<DiscoveredDevice>()
         adapter.bondedDevices.orEmpty().forEach { device ->
-            val model = DeviceSpecHelper.findByDevice(device)?.device ?: Models.NULL
+            // A device's cached model survives Bluetooth renames and keeps
+            // multiple paired earbuds classified independently by address.
+            val cachedModel = PreferencesStore.getDeviceCache(device.address, "model")
+                ?.let { name -> Models.entries.firstOrNull { it.name == name && it != Models.NULL } }
+            val model = cachedModel
+                ?: DeviceSpecHelper.findByDevice(device)?.device
+                ?: Models.NULL
 
             if (model != Models.NULL) {
                 result.add(

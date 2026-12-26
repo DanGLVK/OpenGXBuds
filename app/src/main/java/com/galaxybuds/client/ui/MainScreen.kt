@@ -188,10 +188,7 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
         entry<NavRoute.Setup> {
             SetupFlowScreen(
                 onFinished = { device ->
-                    PreferencesStore.deviceAddress = device.address
-                    PreferencesStore.deviceModel = device.model.name
-                    PreferencesStore.deviceName = device.name
-                    PreferencesStore.hasSelectedDevice = true
+                    PreferencesStore.selectDevice(device.address, device.model.name, device.name)
                     navigator.navigate(NavRoute.Main)
                 }
             )
@@ -600,9 +597,10 @@ fun MainHeader(
                     }
                 },
                 onUnpair = {
+                    val address = PreferencesStore.deviceAddress
                     onDisconnect()
-                    PreferencesStore.hasSelectedDevice = false
-                    PreferencesStore.deviceAddress = null
+                    if (address != null) PreferencesStore.forgetDevice(address)
+                    else PreferencesStore.clearSelectedDevice()
                     navigator.navigate(NavRoute.Setup)
                 },
                 connected = connected
@@ -855,9 +853,10 @@ fun MainCombinedContent(
                     }
                 },
                 onUnpair = {
+                    val address = PreferencesStore.deviceAddress
                     viewModel.disconnect()
-                    PreferencesStore.hasSelectedDevice = false
-                    PreferencesStore.deviceAddress = null
+                    if (address != null) PreferencesStore.forgetDevice(address)
+                    else PreferencesStore.clearSelectedDevice()
                     navigator.navigate(NavRoute.Setup)
                 },
                 connected = state.connected
