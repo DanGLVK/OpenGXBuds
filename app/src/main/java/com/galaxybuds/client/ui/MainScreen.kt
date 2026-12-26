@@ -1415,16 +1415,9 @@ fun NoiseButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .alpha(if (enabled || selected) 1f else 0.4f)
-            .selectable(
-                selected = selected,
-                enabled = enabled,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            // Bottom only: the tile must start flush with the track and the
-            // highlight pill, which are both drawn at the row's top. A top inset
-            // pushed the 64 dp tile 4 dp down and left every icon sitting low in
-            // the selected pill.
+            // Bottom only: the tile must start flush with the highlight pill,
+            // which is drawn at the row's top. A top inset pushed the 64 dp tile
+            // 4 dp down and left every icon sitting low in the selected pill.
             .padding(bottom = 4.dp),
     ) {
         Box(
@@ -1432,6 +1425,18 @@ fun NoiseButton(
                 .fillMaxWidth()
                 .height(64.dp)
                 .clip(RoundedCornerShape(12.dp))
+                .background(
+                    if (selected) Color.Transparent
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.1f)
+                )
+                // Keep the selectable ripple inside the tile: applying it to the
+                // whole column highlighted the label text underneath as well.
+                .selectable(
+                    selected = selected,
+                    enabled = enabled,
+                    role = Role.RadioButton,
+                    onClick = onClick,
+                )
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center
         ) {
