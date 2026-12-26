@@ -76,9 +76,9 @@ library or Wear widget classes are used.
   RemoteCanvas (modifier alpha/background animations do not tick reliably).
   Its target is modeState == branch so hidden branches do not pre-finish. The
   canvas icon color crossfades with the same alpha; RemoteText cannot evaluate
-  an animated color alpha, so labels use the static active tile color. Widget
-  taps update the mode seed and skip immediate receiver re-render so the fade
-  runs only once.
+  an animated color alpha, so labels use the static active tile color. Mode
+  changes start the highlight at 55% opacity and the receiver re-renders a fresh
+  document with the new mode as branch 0, avoiding blank state-layout branches.
 - Connected/disconnected changes use a localized animation instead of a
   full-widget overlay: battery arcs animate down to empty on disconnect and
   fill from zero on connect, and the active highlight fades in on connect. Debug

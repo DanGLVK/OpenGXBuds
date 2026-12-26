@@ -295,13 +295,6 @@ internal object ExperimentalWidgetRenderer {
         )
     }
 
-    fun updateModeSeed(context: Context, widgetId: Int, mode: NoiseControlMode) {
-        context.getSharedPreferences(ARC_SEED_PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putInt("mode_$widgetId", mode.ordinal)
-            .apply()
-    }
-
     private fun saveArcSeed(context: Context, widgetId: Int, snapshot: WidgetSnapshot) {
         context.getSharedPreferences(ARC_SEED_PREFS, Context.MODE_PRIVATE)
             .edit()
@@ -634,7 +627,7 @@ private fun remoteAnimationsForBranch(
         highlightAlpha = animateRemoteFloat(
             modeState.isEqualTo(branchKey.ri).select(1f.rf, 0f.rf),
             highlightDuration, 1, null,
-            if (highlightStartsVisible && !connectionChanged) 1f else 0f,
+            if (highlightStartsVisible && !connectionChanged) 1f else 0.55f,
             Float.NaN,
         ),
     )
