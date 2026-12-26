@@ -60,6 +60,7 @@ import com.galaxybuds.client.model.CustomActionStore
 import com.galaxybuds.client.service.BudsConnectionService
 
 import com.galaxybuds.client.device.Features
+import com.galaxybuds.client.device.PlatformCapabilities
 import com.galaxybuds.client.protocol.encoders.FmgMuteEarbudEncoder
 
 import com.galaxybuds.client.core.DeviceId
@@ -566,7 +567,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 soundBalance = PreferencesStore.getDeviceCache(address, "soundBalance")?.toIntOrNull() ?: 16,
                 noiseControlsOneEarbud = PreferencesStore.getDeviceCache(address, "oneEarbud")?.toBoolean() ?: false,
                 ambientOneEarbud = PreferencesStore.getDeviceCache(address, "ambientOneEarbud")?.toBoolean() ?: false,
-                gamingMode = PreferencesStore.getDeviceCache(address, "gamingMode")?.toBoolean() ?: false,
+                gamingMode = PlatformCapabilities.supportsGamingMode(model) &&
+                    (PreferencesStore.getDeviceCache(address, "gamingMode")?.toBoolean() ?: false),
                 ambientCustomEnabled = PreferencesStore.getDeviceCache(address, "ambCustEnabled")?.toBoolean() ?: false,
                 ambientCustomVolL = PreferencesStore.getDeviceCache(address, "ambCustVolL")?.toIntOrNull() ?: 0,
                 ambientCustomVolR = PreferencesStore.getDeviceCache(address, "ambCustVolR")?.toIntOrNull() ?: 0,
@@ -748,7 +750,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                         send(SppMessage(MsgId.DEBUG_SERIAL_NUMBER, model = _uiState.value.model))
                         // If the earbud switch was left on, report a running game
                         // again for this session so low-latency mode actually engages.
-                        if (_uiState.value.gamingMode) {
+                        if (_uiState.value.gamingMode && PlatformCapabilities.supportsGamingMode(_uiState.value.model)) {
                             sendGameModeState(true)
                             setA2dpLatency(true)
                         }
@@ -1023,8 +1025,10 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             }
             _uiState.value = newState
             if (event.adjustSoundSync) {
-                if (!gamingReportSent) sendGameModeState(true)
-                if (!previous.gamingMode) setA2dpLatency(true)
+                if (PlatformCapabilities.supportsGamingMode(detectedModel)) {
+                    if (!gamingReportSent) sendGameModeState(true)
+                    if (!previous.gamingMode) setA2dpLatency(true)
+                }
             } else {
                 gamingReportSent = false
                 if (previous.gamingMode) setA2dpLatency(false)
@@ -1327,8 +1331,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
      */
     fun setGamingMode(enabled: Boolean) {
         val model = _uiState.value.model
-        val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(model)
-        if (spec?.supports(Features.GamingMode) != true || !_uiState.value.connected) return
+        if (!PlatformCapabilities.supportsGamingMode(model) || !_uiState.value.connected) return
         if (enabled) {
             send(SppMessage(MsgId.ADJUST_SOUND_SYNC, payload = byteArrayOf(1), model = model))
             sendGameModeState(true)

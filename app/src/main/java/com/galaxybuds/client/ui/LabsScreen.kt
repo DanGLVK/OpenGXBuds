@@ -24,8 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.galaxybuds.client.R
-import com.galaxybuds.client.device.DeviceSpecHelper
-import com.galaxybuds.client.device.Features
+import com.galaxybuds.client.device.PlatformCapabilities
 import com.galaxybuds.client.state.DeviceViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -36,7 +35,7 @@ fun LabsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val supportsGamingMode = remember(state.model) {
-        DeviceSpecHelper.findByModel(state.model)?.supports(Features.GamingMode) == true
+        PlatformCapabilities.supportsGamingMode(state.model)
     }
 
     Scaffold(

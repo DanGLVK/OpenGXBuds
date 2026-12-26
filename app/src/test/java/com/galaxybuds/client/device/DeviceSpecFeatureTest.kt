@@ -14,4 +14,11 @@ class DeviceSpecFeatureTest {
         assertTrue(DeviceSpecHelper.findByModel(Models.Buds2)!!.supports(Features.Temperature))
         assertTrue(DeviceSpecHelper.findByModel(Models.Buds4Pro)!!.supports(Features.Temperature))
     }
+
+    @Test
+    fun gamingModeRequiresBothEarbudAndSamsungPhoneSupport() {
+        assertTrue(PlatformCapabilities.supportsGamingMode(Models.BudsCore, hasA2dpLatencyControl = true))
+        assertFalse(PlatformCapabilities.supportsGamingMode(Models.BudsCore, hasA2dpLatencyControl = false))
+        assertFalse(PlatformCapabilities.supportsGamingMode(Models.Buds, hasA2dpLatencyControl = true))
+    }
 }
