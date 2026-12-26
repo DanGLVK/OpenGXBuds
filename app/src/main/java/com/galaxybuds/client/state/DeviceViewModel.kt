@@ -22,6 +22,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.galaxybuds.client.bt.BluetoothManager
 import com.galaxybuds.client.bt.DeviceDiscovery
+import com.galaxybuds.client.bt.SmepRenameSession
+import com.galaxybuds.client.core.SmepProtocol
 import com.galaxybuds.client.core.MsgId
 import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.core.NoiseControlMode
@@ -61,6 +63,19 @@ import com.galaxybuds.client.device.Features
 import com.galaxybuds.client.protocol.encoders.FmgMuteEarbudEncoder
 
 import com.galaxybuds.client.core.DeviceId
+
+enum class RenameError { Unsupported, ConnectionFailed, InvalidName, WriteFailed }
+
+@Immutable
+data class RenameUiState(
+    val visible: Boolean = false,
+    val loading: Boolean = false,
+    val submitting: Boolean = false,
+    val currentName: String = "",
+    val maxBytes: Int? = null,
+    val error: RenameError? = null,
+    val success: Boolean = false,
+)
 
 /**
  * Central device state. Consumes SppMessageReceiver events and exposes Compose-ready flows.
@@ -257,6 +272,11 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    private val _renameState = MutableStateFlow(RenameUiState())
+    val renameState: StateFlow<RenameUiState> = _renameState.asStateFlow()
+    private var renameSession: SmepRenameSession? = null
+    private var renameJob: Job? = null
+
     // Persisted display preferences, exposed as observable state rather than read
     // from SharedPreferences inside composition (which never recomposed) or held
     // as local remember state in the root composable (lost on rotation).
@@ -346,6 +366,125 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     fun requestStatus() {
         if (!BluetoothManager.isConnected) return
         send(SppMessage(MsgId.EXTENDED_STATUS_UPDATED, model = _uiState.value.model))
+    }
+
+    /**
+     * Opens the rename dialog and prepares a temporary SMEP session. The normal
+     * SPP link is restored after submit, failure, or cancellation.
+     */
+    fun openRenameDialog() {
+        if (_renameState.value.visible) return
+        val model = _uiState.value.model
+        val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(model)
+        val address = targetAddress()
+        if (spec?.supports(Features.Rename) != true || !BluetoothManager.isConnected ||
+            address == null || model == Models.NULL
+        ) {
+            _renameState.value = RenameUiState(visible = true, error = RenameError.Unsupported)
+            return
+        }
+        _renameState.value = RenameUiState(visible = true, loading = true)
+        renameJob?.cancel()
+        renameJob = viewModelScope.launch {
+            try {
+                closeRenameSession()
+                val session = SmepRenameSession.open(address, model) {
+                    BluetoothManager.disconnectForAlternative()
+                }
+                if (!_renameState.value.visible) {
+                    session.close()
+                    restoreNormalConnection()
+                    return@launch
+                }
+                renameSession = session
+                val info = session.readRenameInfo()
+                if (!_renameState.value.visible) {
+                    closeRenameSession()
+                    restoreNormalConnection()
+                    return@launch
+                }
+                _renameState.value = _renameState.value.copy(
+                    loading = false,
+                    currentName = info.currentName,
+                    maxBytes = info.maxBytes,
+                )
+            } catch (e: Exception) {
+                Log.w("DeviceViewModel", "Rename session failed", e)
+                closeRenameSession()
+                if (_renameState.value.visible) {
+                    _renameState.value = _renameState.value.copy(
+                        loading = false,
+                        error = RenameError.ConnectionFailed,
+                    )
+                    restoreNormalConnection()
+                }
+            }
+        }
+    }
+
+    fun submitRename(name: String) {
+        val current = _renameState.value
+        if (current.loading || current.submitting || current.success) return
+        val limit = current.maxBytes
+        if (name.isEmpty() || (limit != null && !SmepProtocol.isValidName(name, limit))) {
+            _renameState.value = current.copy(error = RenameError.InvalidName)
+            return
+        }
+        val session = renameSession
+        if (session == null) {
+            _renameState.value = current.copy(error = RenameError.ConnectionFailed)
+            return
+        }
+        _renameState.value = current.copy(submitting = true, error = null)
+        viewModelScope.launch {
+            try {
+                session.writeRename(name, System.currentTimeMillis() / 1000L)
+                val address = targetAddress()
+                val model = _uiState.value.model
+                if (address != null) {
+                    PreferencesStore.cacheDeviceIdentity(address, model.name, name)
+                }
+                _uiState.value = _uiState.value.copy(deviceName = name)
+                _renameState.value = _renameState.value.copy(
+                    submitting = false,
+                    success = true,
+                    currentName = name,
+                )
+            } catch (e: Exception) {
+                Log.w("DeviceViewModel", "Rename write failed", e)
+                _renameState.value = _renameState.value.copy(
+                    submitting = false,
+                    error = RenameError.WriteFailed,
+                )
+            } finally {
+                closeRenameSession()
+                restoreNormalConnection()
+            }
+        }
+    }
+
+    /** Closes the dialog, aborts any pending SMEP connect, and restores SPP. */
+    fun cancelRename(completed: Boolean = false) {
+        if (_renameState.value.submitting) return
+        if (!completed) {
+            renameJob?.cancel()
+            closeRenameSession()
+            SmepRenameSession.abortPending()
+            restoreNormalConnection()
+        }
+        _renameState.value = RenameUiState()
+    }
+
+    private fun closeRenameSession() {
+        renameSession?.close()
+        renameSession = null
+    }
+
+    private fun restoreNormalConnection() {
+        val address = targetAddress() ?: return
+        val model = _uiState.value.model
+        if (model == Models.NULL) return
+        connectToDevice(address, model, _uiState.value.deviceName ?: PreferencesStore.deviceName)
     }
 
     /** Serializes history compare-and-insert (see [persistHistory]). */
@@ -657,6 +796,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        renameJob?.cancel()
+        closeRenameSession()
+        SmepRenameSession.abortPending()
         with(SppMessageReceiver) {
             removeExtendedStatusUpdateListener(extendedStatusListener)
             removeStatusUpdateListener(statusListener)

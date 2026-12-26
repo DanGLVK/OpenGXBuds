@@ -145,6 +145,7 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
     val amoledTheme by viewModel.amoledTheme.collectAsStateWithLifecycle()
     val forceAdaptive by viewModel.forceAdaptive.collectAsStateWithLifecycle()
     val runInBackground by viewModel.keepInBackground.collectAsStateWithLifecycle()
+    val renameState by viewModel.renameState.collectAsStateWithLifecycle()
 
     val windowAdaptiveInfo = currentWindowAdaptiveInfoV2()
     val directive = remember(windowAdaptiveInfo, forceAdaptive) {
@@ -248,6 +249,7 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
                     noiseControlsOneEarbud = state.noiseControlsOneEarbud,
                     ambientOneEarbud = state.ambientOneEarbud,
                     onNoiseControlModeChange = { viewModel.setNoiseControlMode(it) },
+                    onRename = { viewModel.openRenameDialog() },
                     onDisconnect = { viewModel.disconnect() },
                     onConnect = { address, model, name -> viewModel.connectToDevice(address, model, name) },
                     navigator = navigator,
@@ -391,20 +393,30 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
             modifier = Modifier.fillMaxSize(),
             color = if (amoledTheme) Color.Black else MaterialTheme.colorScheme.surface
         ) {
-            NavDisplay(
-                entries = navigationState.toEntries(entryProvider),
-                onBack = { navigator.goBack() },
-                sceneStrategies = sceneStrategies,
-                transitionSpec = {
-                    fadeIn(animationSpec = fadeThrough) togetherWith fadeOut(animationSpec = fadeThrough)
-                },
-                popTransitionSpec = {
-                    fadeIn(animationSpec = fadeThrough) togetherWith fadeOut(animationSpec = fadeThrough)
-                },
-                predictivePopTransitionSpec = {
-                    fadeIn(animationSpec = fadeThrough) togetherWith fadeOut(animationSpec = fadeThrough)
-                },
-            )
+            Box(modifier = Modifier.fillMaxSize()) {
+                NavDisplay(
+                    entries = navigationState.toEntries(entryProvider),
+                    onBack = { navigator.goBack() },
+                    sceneStrategies = sceneStrategies,
+                    transitionSpec = {
+                        fadeIn(animationSpec = fadeThrough) togetherWith fadeOut(animationSpec = fadeThrough)
+                    },
+                    popTransitionSpec = {
+                        fadeIn(animationSpec = fadeThrough) togetherWith fadeOut(animationSpec = fadeThrough)
+                    },
+                    predictivePopTransitionSpec = {
+                        fadeIn(animationSpec = fadeThrough) togetherWith fadeOut(animationSpec = fadeThrough)
+                    },
+                )
+                if (renameState.visible) {
+                    RenameDialog(
+                        state = renameState,
+                        onSubmit = viewModel::submitRename,
+                        onCancel = { viewModel.cancelRename() },
+                        onSuccessDismiss = { viewModel.cancelRename(completed = true) },
+                    )
+                }
+            }
         }
     }
 }
@@ -534,6 +546,7 @@ fun MainHeader(
     noiseControlsOneEarbud: Boolean,
     ambientOneEarbud: Boolean,
     onNoiseControlModeChange: (NoiseControlMode) -> Unit,
+    onRename: () -> Unit,
     onDisconnect: () -> Unit,
     onConnect: (String, com.galaxybuds.client.core.Models, String?) -> Unit,
     navigator: Navigator,
@@ -583,7 +596,7 @@ fun MainHeader(
         },
         bottomBar = {
             BottomActionBar(
-                onRename = { /* TODO */ },
+                onRename = onRename,
                 onDisconnect = {
                     if (connected) onDisconnect()
                     else {
@@ -839,7 +852,7 @@ fun MainCombinedContent(
         },
         bottomBar = {
             BottomActionBar(
-                onRename = { /* TODO */ },
+                onRename = { viewModel.openRenameDialog() },
                 onDisconnect = {
                     if (state.connected) viewModel.disconnect()
                     else {

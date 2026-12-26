@@ -136,6 +136,9 @@ object BluetoothManager {
     // -------------------------- public API --------------------------
 
     fun connect(macAddress: String, uuid: String, targetModel: Models) {
+        // A rename holds the RFCOMM channel through SMEP; opening SPP now
+        // would either fail or race the temporary connection.
+        if (SmepRenameSession.isActive) return
         if (!isBluetoothEnabled()) {
             emitEvent(Event.Error("Bluetooth is not enabled"))
             return
@@ -143,6 +146,7 @@ object BluetoothManager {
 
         scope.launch {
             socketMutex.withLock {
+                if (SmepRenameSession.isActive) return@withLock
                 // Three independent callers ask for a connection: the A2DP
                 // receiver and BluetoothProfile listener (the phone
                 // auto-connecting the earbuds) and the background service's
@@ -191,8 +195,16 @@ object BluetoothManager {
         }
     }
 
+    /** Cleanly drops the normal session before a temporary SMEP connection. */
+    suspend fun disconnectForAlternative() {
+        socketMutex.withLock {
+            disconnectInternal(notify = false)
+        }
+    }
+
     /** Returns false when the message was not queued (disconnected). */
     fun send(data: ByteArray): Boolean {
+        if (SmepRenameSession.isActive) return false
         if (isConnected) {
             transmitterQueue.add(data)
             writeSignal.trySend(Unit)

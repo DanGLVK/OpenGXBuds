@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.galaxybuds.client.MainActivity
 import com.galaxybuds.client.R
 import com.galaxybuds.client.bt.BluetoothManager
+import com.galaxybuds.client.bt.SmepRenameSession
 import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.core.Uuids
 import com.galaxybuds.client.device.DeviceSpecHelper
@@ -184,7 +185,7 @@ class BudsConnectionService : Service() {
     }
 
     private fun maybeConnect() {
-        if (BluetoothManager.isConnected) return
+        if (BluetoothManager.isConnected || SmepRenameSession.isActive) return
 
         val address = PreferencesStore.deviceAddress
         val modelName = PreferencesStore.deviceModel

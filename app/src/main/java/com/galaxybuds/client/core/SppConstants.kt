@@ -237,6 +237,8 @@ object Uuids {
     const val SPP_STANDARD = "00001101-0000-1000-8000-00805f9b34fb"
     const val SPP_LEGACY = "00001102-0000-1000-8000-00805f9b34fb"
     const val SPP_NEW = "2e73a4ad-332d-41fc-90e2-16bef06523f2"
+    /** Alternative SMEP channel used for rename and other configuration properties. */
+    const val SMEP_SPP = "f8620674-a1ed-41ab-a8b9-de9ad655729d"
 }
 
 enum class SdkEarbudResult(val v: Int) {
