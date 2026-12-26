@@ -65,6 +65,7 @@ import androidx.compose.remote.creation.compose.state.RemoteTextUnit
 import androidx.compose.remote.creation.compose.state.RemoteTimeVariables
 import androidx.compose.remote.creation.compose.state.cos
 import androidx.compose.remote.creation.compose.state.sin
+import androidx.compose.remote.creation.compose.state.abs
 import androidx.compose.remote.creation.compose.state.animateRemoteFloat
 import androidx.compose.remote.creation.compose.state.rc
 import androidx.compose.remote.creation.compose.state.rdp
@@ -196,20 +197,34 @@ internal object ExperimentalWidgetRenderer {
 
         if (isRemoteComposeSupported(appContext)) {
             try {
-                val previousPcts = readArcSeed(appContext, widgetId).let { seed ->
-                    if (previousModeOverride != null) seed.copy(noiseMode = previousModeOverride) else seed
+                val rawSeed = readArcSeed(appContext, widgetId)
+                val previousPcts = if (previousModeOverride != null) {
+                    rawSeed.copy(noiseMode = previousModeOverride)
+                } else {
+                    rawSeed
+                }
+                val frozenMode = rawSeed.noiseMode
+                val modeForRender = when {
+                    !snapshot.connected -> frozenMode ?: snapshot.noiseMode
+                    rawSeed.connected == false -> frozenMode ?: snapshot.noiseMode
+                    else -> snapshot.noiseMode
+                }
+                val renderSnapshot = if (modeForRender != snapshot.noiseMode) {
+                    snapshot.copy(noiseMode = modeForRender)
+                } else {
+                    snapshot
                 }
                 val remoteViews = renderRemoteViews(
                     context = appContext,
                     widgetId = widgetId,
                     widthDp = widthDp,
                     heightDp = heightDp,
-                    snapshot = snapshot,
+                    snapshot = renderSnapshot,
                     labels = labels,
                     previousPcts = previousPcts,
                 )
                 appWidgetManager.updateAppWidget(widgetId, remoteViews)
-                saveArcSeed(appContext, widgetId, snapshot)
+                saveArcSeed(appContext, widgetId, renderSnapshot)
                 return
             } catch (t: Throwable) {
                 Log.w(
@@ -323,14 +338,16 @@ internal object ExperimentalWidgetRenderer {
     }
 
     private fun saveArcSeed(context: Context, widgetId: Int, snapshot: WidgetSnapshot) {
-        context.getSharedPreferences(ARC_SEED_PREFS, Context.MODE_PRIVATE)
+        val editor = context.getSharedPreferences(ARC_SEED_PREFS, Context.MODE_PRIVATE)
             .edit()
             .putInt("left_$widgetId", snapshot.leftPct)
             .putInt("right_$widgetId", snapshot.rightPct)
             .putInt("case_$widgetId", snapshot.casePct)
-            .putInt("mode_$widgetId", snapshot.noiseMode.ordinal)
             .putInt("connected_$widgetId", if (snapshot.connected) 1 else 0)
-            .apply()
+        if (snapshot.connected) {
+            editor.putInt("mode_$widgetId", snapshot.noiseMode.ordinal)
+        }
+        editor.apply()
     }
 
     @SuppressLint("RestrictedApi")
@@ -550,8 +567,15 @@ private fun RemoteComposeEarbudsContent(
 ) {
     val palette = paletteFor(night)
     val connected = snapshot.connected
+    // On disconnect freeze the displayed mode at the last active mode, even if
+    // the live status cache has already reset to Off.
+    val displaySnapshot = if (!connected && previousPcts.noiseMode != null) {
+        snapshot.copy(noiseMode = previousPcts.noiseMode)
+    } else {
+        snapshot
+    }
     val modeState: MutableRemoteInt = remember { MutableRemoteInt(0) }
-    val branchOrder = remoteModeOrder(snapshot.noiseMode)
+    val branchOrder = remoteModeOrder(displaySnapshot.noiseMode)
     val pulseToggle: MutableRemoteBoolean = remember { MutableRemoteBoolean(false) }
     val pressedSlot: MutableRemoteInt = remember { MutableRemoteInt(-1) }
     val openAppAction = rememberPendingIntentAction { context ->
@@ -560,7 +584,7 @@ private fun RemoteComposeEarbudsContent(
     RemoteAllStatesLayout(currentState = modeState, stateCount = 3) { stateIndex ->
         val currentTileMode = branchOrder[stateIndex]
         val animations = remoteAnimationsForBranch(
-            snapshot = snapshot,
+            snapshot = displaySnapshot,
             connected = connected,
             pulseToggle = pulseToggle,
             modeState = modeState,
@@ -581,31 +605,31 @@ private fun RemoteComposeEarbudsContent(
         RemoteBox(modifier = rootModifier) {
             when (spec) {
                 COMPACT_2X1 -> RemoteCompact2x1(
-                    widgetId, snapshot, labels, palette, scale, connected, currentTileMode,
+                    widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
                     modeState, pulseToggle, animations, openAppAction,
                 )
                 STRIP_3X1 -> RemoteStrip3x1(
-                    widgetId, snapshot, labels, palette, scale, connected, currentTileMode,
+                    widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
                     modeState, pulseToggle, animations, openAppAction,
                 )
                 BAR_4X1 -> RemoteBar4x1(
-                    widgetId, snapshot, labels, palette, scale, connected, currentTileMode,
+                    widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
                     modeState, pulseToggle, animations, openAppAction,
                 )
                 SQUARE_2X2 -> RemoteSquare2x2(
-                    widgetId, snapshot, labels, palette, scale, connected, currentTileMode,
+                    widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
                     modeState, pulseToggle, animations, openAppAction,
                 )
                 SIX_BY_THREE -> RemoteSixByThree(
-                    widgetId, snapshot, labels, palette, scale, connected, currentTileMode,
+                    widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
                     modeState, pulseToggle, animations, openAppAction,
                 )
                 SIX_BY_TWO -> RemoteSixByTwo(
-                    widgetId, snapshot, labels, palette, scale, connected, currentTileMode,
+                    widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
                     modeState, pulseToggle, animations, openAppAction,
                 )
                 else -> RemoteHero4x2(
-                    widgetId, snapshot, labels, palette, scale, connected, currentTileMode,
+                    widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
                     modeState, pulseToggle, animations, openAppAction,
                 )
             }
@@ -1456,7 +1480,19 @@ private fun RemoteModeTrack(
     animations: RemoteWidgetAnimations,
     modifier: RemoteModifier,
 ) {
+    val pressScales = listOf(animations.pressOff, animations.pressAmb, animations.pressAnc)
+    val currentIdx = currentMode.stateIndex
+    val prevIdx = animations.previousMode?.stateIndex ?: currentIdx
+    val progress = animations.selectionProgress
+    val pillIndex = RemoteFloat(prevIdx.toFloat()) +
+        progress * (currentIdx - prevIdx).toFloat()
+    val baseBg = if (controlsEnabled) palette.tileBg else palette.tileBgDim
+    val inactiveColor = if (controlsEnabled) palette.tileIcon else palette.tileIconDim
+    val activeColor = palette.activeTileIcon
+
+    // Strict three-layer stack: dark backgrounds, sliding pill, foreground row.
     RemoteBox(modifier = modifier.height(height.rdp)) {
+        // Layer 1: dark static button backgrounds.
         RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
             val cw = remote.component.width
             val ch = remote.component.height
@@ -1465,16 +1501,6 @@ private fun RemoteModeTrack(
             val slotW = (cw - gapPx * 2f.rf) / 3f.rf
             val step = slotW + gapPx
             val radiusPx = pxPerDp * radius
-            val baseBg = if (controlsEnabled) palette.tileBg else palette.tileBgDim
-            val inactiveColor = if (controlsEnabled) palette.tileIcon else palette.tileIconDim
-            val activeColor = palette.activeTileIcon
-            val pressScales = listOf(animations.pressOff, animations.pressAmb, animations.pressAnc)
-            val connectionLevel = animations.connectionLevel
-            val progress = animations.selectionProgress
-            val previousMode = animations.previousMode
-            val currentIdx = currentMode.stateIndex
-            val prevIdx = previousMode?.stateIndex ?: currentIdx
-
             val basePaint = RemotePaint().apply {
                 style = RemotePaintingStyle.Fill
                 color = baseBg
@@ -1491,13 +1517,23 @@ private fun RemoteModeTrack(
                     )
                 }
             }
+        }
 
-            val pillX = step * (RemoteFloat(prevIdx.toFloat()) + progress * (currentIdx - prevIdx).toFloat())
+        // Layer 2: single opaque sliding ice-blue pill.
+        RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
+            val cw = remote.component.width
+            val ch = remote.component.height
+            val pxPerDp = ch / height
+            val gapPx = pxPerDp * gap
+            val slotW = (cw - gapPx * 2f.rf) / 3f.rf
+            val step = slotW + gapPx
+            val radiusPx = pxPerDp * radius
+            val pillX = step * pillIndex
             val pillPivot = RemoteOffset(pillX + slotW / 2f, ch / 2f)
             scale(pressScales[currentIdx], pivot = pillPivot) {
                 val pillPaint = RemotePaint().apply {
                     style = RemotePaintingStyle.Fill
-                    color = palette.activeTileBg.copy(alpha = connectionLevel)
+                    color = palette.activeTileBg.copy(alpha = animations.connectionLevel)
                 }
                 drawRoundRect(
                     pillPaint,
@@ -1506,61 +1542,22 @@ private fun RemoteModeTrack(
                     cornerRadius = RemoteCornerRadius(radiusPx, radiusPx),
                 )
             }
+        }
 
-            val iconPxBase = ch * (iconSize / height)
-            val textPx = ch * (labelSize / height)
-            val iconCenterY = ch * 0.42f.rf
-            val labelCenterY = ch * 0.77f.rf
+        // Layer 3: transparent foreground row with icons, labels, and click targets.
+        RemoteRow(
+            modifier = RemoteModifier.fillMaxSize(),
+            verticalAlignment = RemoteAlignment.CenterVertically,
+        ) {
             for (idx in 0..2) {
                 val tileMode = TileMode.entries[idx]
-                val slotX = step * RemoteFloat(idx.toFloat())
-                val slotCenterX = slotX + slotW / 2f
-                val slotPivot = RemoteOffset(slotCenterX, ch / 2f)
-                val factor: RemoteFloat = when {
-                    previousMode == null || previousMode == currentMode ->
-                        if (idx == currentIdx) 1f.rf else 0f.rf
-                    idx == currentIdx -> progress
-                    idx == prevIdx -> 1f.rf - progress
-                    else -> 0f.rf
-                }
-                val mix = factor * connectionLevel
-                val color = remoteColorLerp(inactiveColor, activeColor, mix)
-                val cutoutColor = remoteColorLerp(baseBg, palette.activeTileBg, mix)
-                val press = pressScales[idx]
-                scale(press, pivot = slotPivot) {
-                    val pulseIconPx = iconPxBase * (1f.rf + (animations.activeIconScale - 1f.rf) * factor)
-                    val iconLeft = slotCenterX - pulseIconPx / 2f
-                    val iconTop = iconCenterY - pulseIconPx / 2f
-                    translate(iconLeft, iconTop) {
-                        scale(
-                            pulseIconPx / 24f.rf,
-                            pulseIconPx / 24f.rf,
-                            pivot = RemoteOffset(0f.rf, 0f.rf),
-                        ) {
-                            drawNoiseGlyph24(tileMode, color, cutoutColor)
-                        }
-                    }
-                    val textPaint = RemotePaint().apply {
-                        style = RemotePaintingStyle.Fill
-                        this.color = color
-                        textSize = textPx
-                        fontFeatureSettings = "tnum"
-                    }
-                    val label = if (useShort) shortLabel(tileMode, labels) else fullLabel(tileMode, labels)
-                    drawAnchoredText(
-                        label.rs,
-                        slotCenterX,
-                        labelCenterY,
-                        textPaint,
-                        0f.rf,
-                        0f.rf,
-                        0,
+                if (idx > 0) {
+                    RemoteBox(
+                        RemoteModifier
+                            .width(gap.rdp)
+                            .height(height.rdp),
                     )
                 }
-            }
-        }
-        RemoteRow(modifier = RemoteModifier.fillMaxSize()) {
-            for (tileMode in listOf(TileMode.Off, TileMode.Ambient, TileMode.Anc)) {
                 var slotModifier = RemoteModifier.weight(1f.rf).fillMaxSize()
                 if (controlsEnabled) {
                     val pending = rememberPendingIntentAction { context ->
@@ -1573,7 +1570,46 @@ private fun RemoteModeTrack(
                         .onTouchCancel(valueChangeAction(animations.pressedSlot, (-1).ri))
                         .clickable(pending)
                 }
-                RemoteBox(modifier = slotModifier)
+                RemoteBox(modifier = slotModifier) {
+                    RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
+                        val cw = remote.component.width
+                        val ch = remote.component.height
+                        val delta = pillIndex - RemoteFloat(idx.toFloat())
+                        val distance = abs(delta)
+                        val proximity = distance.isLessThan(1f.rf).select(1f.rf - distance, 0f.rf)
+                        val mix = proximity * animations.connectionLevel
+                        val color = remoteColorLerp(inactiveColor, activeColor, mix)
+                        val cutout = remoteColorLerp(baseBg, palette.activeTileBg, mix)
+                        val press = animations.let { pressScales[idx] }
+                        scale(press, pivot = center) {
+                            val iconPx = ch * (iconSize / height) *
+                                (1f.rf + (animations.activeIconScale - 1f.rf) * proximity)
+                            val iconLeft = cw / 2f - iconPx / 2f
+                            val iconTop = ch * 0.42f.rf - iconPx / 2f
+                            translate(iconLeft, iconTop) {
+                                scale(iconPx / 24f.rf, iconPx / 24f.rf, pivot = RemoteOffset(0f.rf, 0f.rf)) {
+                                    drawNoiseGlyph24(tileMode, color, cutout)
+                                }
+                            }
+                            val textPaint = RemotePaint().apply {
+                                style = RemotePaintingStyle.Fill
+                                this.color = color
+                                textSize = ch * (labelSize / height)
+                                fontFeatureSettings = "tnum"
+                            }
+                            val label = if (useShort) shortLabel(tileMode, labels) else fullLabel(tileMode, labels)
+                            drawAnchoredText(
+                                label.rs,
+                                cw / 2f,
+                                ch * 0.77f.rf,
+                                textPaint,
+                                0f.rf,
+                                0f.rf,
+                                0,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1840,9 +1876,15 @@ private fun RemoteStatusDot(
     size: Float,
 ) {
     RemoteCanvas(modifier = RemoteModifier.size(size.rdp)) {
-        val time = RemoteTimeVariables.continuousSeconds
+        // A long-lived linear animation keeps the RemoteCompose player ticking
+        // while connected so the ambient pulse actually advances.
+        val clock = if (connected) {
+            animateRemoteFloat(1f.rf, 3600f, 4, null, 0f, Float.NaN)
+        } else {
+            0f.rf
+        }
         val pulse = if (connected) {
-            0.80f.rf + 0.20f.rf * ((sin(time * 1.9f) + 1f.rf) / 2f.rf)
+            0.80f.rf + 0.20f.rf * ((sin(clock * 3600f * 1.9f) + 1f.rf) / 2f.rf)
         } else {
             1f.rf
         }
@@ -2078,8 +2120,8 @@ private fun RemoteDrawScope.drawBatteryArc(
         )
     }
     if (connected && charging) {
-        val time = RemoteTimeVariables.continuousSeconds
-        val phase = (sin(time * 2.1f) + 1f.rf) / 2f.rf
+        val glowClock = animateRemoteFloat(1f.rf, 3600f, 4, null, 0f, Float.NaN)
+        val phase = (sin(glowClock * 3600f * 2.1f) + 1f.rf) / 2f.rf
         val angleDeg = 145f.rf + sweepAngle * phase
         val angleRad = angleDeg * 0.017453292f
         val radius = sx * 18.5f

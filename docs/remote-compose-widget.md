@@ -72,14 +72,20 @@ library or Wear widget classes are used.
 - Captured state branches are ordered with the current mode as branch 0 and
   tile click actions are remapped to those branch indices, so a fresh document
   never shows a one-frame Off highlight before its initial state is applied.
-- Mode buttons use a shared RemoteCanvas track: one ice-blue pill slides
-  linearly between the three slots over 260ms, driven by the same animated
-  selection progress that crossfades icon/label colors. The row overlays
-  clickable slots with touch-down/up/cancel press scale (~96%) plus ripple.
-  RemoteText cannot evaluate animated color alpha reliably, so button icons,
-  labels, and battery readouts are drawn in RemoteCanvas (labels use
-  drawAnchoredText with fontFeatureSettings="tnum"). Mode changes render a
-  fresh document with the new mode as branch 0 to avoid blank branch switches.
+- Mode buttons use a strict three-layer RemoteBox stack: dark static slot
+  backgrounds on the bottom, one sliding ice-blue pill in the middle, and a
+  transparent RemoteRow with foreground icon/label canvases and click targets on
+  top. Foreground colors interpolate continuously from the pill's distance to
+  each slot (white to charcoal), tied to connectionLevel. The pill slides
+  linearly over 260ms from the actual pre-tap mode; widget renders are mutexed
+  and disconnected/reconnecting renders freeze the last displayed mode (even if
+  the live status cache resets) so the pill fades in place and reconnects
+  without sliding, lagging, or overlaying foreground content. Press scale (~96%)
+  and ripple sit on the top click targets. RemoteText cannot evaluate animated
+  color alpha reliably, so icons/labels/battery readouts are drawn in RemoteCanvas
+  (labels use drawAnchoredText with fontFeatureSettings="tnum"). A long-lived
+  linear animation clock in the dot/charging canvases keeps the player ticking
+  for the breathing dot pulse and travelling charge highlight.
 - Connected/disconnected changes use one 300ms ease-out connection float
   driving every surface: battery arcs bind normalized animated levels times the
   connection float to their sweep angles (radial fill/drain), canvas battery
