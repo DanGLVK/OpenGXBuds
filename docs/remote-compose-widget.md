@@ -65,3 +65,10 @@ library or Wear widget classes are used.
 - Captured state branches are ordered with the current mode as branch 0 and
   tile click actions are remapped to those branch indices, so a fresh document
   never shows a one-frame Off highlight before its initial state is applied.
+- The active tile/pill highlight uses a 280ms alpha fade drawn inside a
+  RemoteCanvas (modifier alpha/background animations do not tick reliably).
+  Its target is modeState == branch so hidden branches do not pre-finish. The
+  canvas icon color crossfades with the same alpha; RemoteText cannot evaluate
+  an animated color alpha, so labels use the static active tile color. Widget
+  taps update the mode seed and skip immediate receiver re-render so the fade
+  runs only once.

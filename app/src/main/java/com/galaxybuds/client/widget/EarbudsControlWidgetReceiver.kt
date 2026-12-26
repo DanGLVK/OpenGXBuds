@@ -90,19 +90,28 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
             TAG,
             "Noise action mode=$mode before=${WidgetSnapshot.read(appContext).noiseMode}",
         )
-        if (mode != null) {
-            val applied = WidgetActions.setNoiseMode(appContext, mode)
-            Log.i(
-                TAG,
-                "Noise action applied=$applied after=${WidgetSnapshot.read(appContext).noiseMode}",
-            )
-        }
         val manager = AppWidgetManager.getInstance(appContext)
         val requestedId = intent.getIntExtra(EXTRA_WIDGET_ID, -1)
         val ids = if (requestedId >= 0) {
             intArrayOf(requestedId)
         } else {
             manager.getAppWidgetIds(ComponentName(appContext, EarbudsControlWidgetReceiver::class.java))
+        }
+        if (mode != null) {
+            val applied = WidgetActions.setNoiseMode(appContext, mode)
+            Log.i(
+                TAG,
+                "Noise action applied=$applied after=${WidgetSnapshot.read(appContext).noiseMode}",
+            )
+            if (applied) {
+                // The RemoteViews state layout already animates the selected mode
+                // locally. Update the seed so later refreshes don't replay the fade,
+                // and avoid immediately replacing the document with a reset copy.
+                for (widgetId in ids) {
+                    ExperimentalWidgetRenderer.updateModeSeed(appContext, widgetId, mode)
+                }
+                return
+            }
         }
         for (widgetId in ids) {
             ExperimentalWidgetRenderer.updateWidget(appContext, manager, widgetId)
