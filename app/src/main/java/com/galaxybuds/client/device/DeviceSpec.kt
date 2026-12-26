@@ -49,6 +49,7 @@ enum class Features {
     CradleSerialNumber,
     SppLegacyMessageHeader,
     DeviceColor,
+    Temperature,
     Rename,
     SmartThingsFind,
     UsageReport,

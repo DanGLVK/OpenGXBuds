@@ -36,6 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.galaxybuds.client.R
 import com.galaxybuds.client.content.HelpRepository
+import com.galaxybuds.client.device.DeviceSpecHelper
+import com.galaxybuds.client.device.Features
 import com.galaxybuds.client.state.DeviceViewModel
 import com.galaxybuds.client.state.PreferencesStore
 
@@ -49,6 +51,9 @@ fun AboutEarbudsScreen(
     viewModel: DeviceViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val supportsTemperature = remember(state.model) {
+        DeviceSpecHelper.findByModel(state.model)?.supports(Features.Temperature) == true
+    }
     val context = LocalContext.current
     val hasManuals = remember(context) { HelpRepository.hasManuals(context) }
 
@@ -160,18 +165,20 @@ fun AboutEarbudsScreen(
                     subtitle = hwVer ?: "…",
                     onClick = {}
                 )
-                HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
+                if (supportsTemperature) {
+                    HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
 
-                val temps = listOfNotNull(
-                    state.leftTemp?.let { "${stringResource(R.string.left)}: ${it}°C" },
-                    state.rightTemp?.let { "${stringResource(R.string.right)}: ${it}°C" }
-                ).joinToString(" | ")
-                
-                SettingRow(
-                    title = stringResource(R.string.temperature),
-                    subtitle = temps.ifEmpty { "…" },
-                    onClick = {}
-                )
+                    val temps = listOfNotNull(
+                        state.leftTemp?.let { "${stringResource(R.string.left)}: ${it}°C" },
+                        state.rightTemp?.let { "${stringResource(R.string.right)}: ${it}°C" }
+                    ).joinToString(" | ")
+
+                    SettingRow(
+                        title = stringResource(R.string.temperature),
+                        subtitle = temps.ifEmpty { "…" },
+                        onClick = {}
+                    )
+                }
             }
             
             Spacer(Modifier.height(32.dp))
