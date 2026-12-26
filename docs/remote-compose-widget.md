@@ -1,5 +1,8 @@
 # Experimental Remote Compose home-screen widget
 
+For a portable version of these alpha26 findings intended for agents in other
+Android projects, see `docs/remote-compose-agent-guide.md`.
+
 The single registered widget provider (EarbudsControlWidgetReceiver, a standard
 mobile AppWidgetProvider) tries to render a Jetpack Remote Compose document in
 a RemoteViews.DrawInstructions wrapper. If the host or capture is incompatible
