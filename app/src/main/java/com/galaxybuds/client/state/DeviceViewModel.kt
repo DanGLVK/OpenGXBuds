@@ -1017,6 +1017,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                         event.placementL == PlacementState.ClosedCase ||
                             event.placementR == PlacementState.ClosedCase
                         ).toString()
+                    candidate["touchpadLocked"] = event.touchpadLock.toString()
                     event.touchpadOptionL?.let { candidate["touchL"] = it.name }
                     event.touchpadOptionR?.let { candidate["touchR"] = it.name }
                     candidate["tapOn"] = event.singleTapOn.toString()
@@ -1273,6 +1274,10 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         
         send(encoder.encode())
         _uiState.value = _uiState.value.copy(touchpadLocked = locked)
+        targetAddress()?.let {
+            PreferencesStore.setDeviceCache(it, "touchpadLocked", locked.toString())
+            EarbudsWidgetUpdater.requestUpdate(getApplication())
+        }
     }
 
     fun setTouchAction(

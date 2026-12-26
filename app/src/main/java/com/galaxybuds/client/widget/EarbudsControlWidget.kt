@@ -56,6 +56,7 @@ import com.galaxybuds.client.core.MsgId
 import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.core.NoiseControlMode
 import com.galaxybuds.client.core.SppMessage
+import com.galaxybuds.client.protocol.encoders.LockTouchpadEncoder
 import com.galaxybuds.client.state.PreferencesStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +88,7 @@ data class WidgetSnapshot(
     val caseCharging: Boolean,
     val caseClosed: Boolean,
     val noiseMode: NoiseControlMode,
+    val touchpadLocked: Boolean,
 ) {
     companion object {
         fun read(context: Context): WidgetSnapshot {
@@ -100,7 +102,7 @@ data class WidgetSnapshot(
                 ?: model.displayName.takeIf { it.isNotBlank() && it != "Unknown" }
                 ?: context.getString(R.string.app_name)
             if (address == null) {
-                return WidgetSnapshot(false, name, 0, 0, 0, false, false, NoiseControlMode.Off)
+                return WidgetSnapshot(false, name, 0, 0, 0, false, false, NoiseControlMode.Off, false)
             }
             val cache = { key: String -> PreferencesStore.getDeviceCache(address, key) }
             val mode = cache("ncMode")?.toIntOrNull()
@@ -115,6 +117,7 @@ data class WidgetSnapshot(
                 caseCharging = cache("caseCharging")?.toBoolean() ?: false,
                 caseClosed = cache("caseClosed")?.toBoolean() ?: false,
                 noiseMode = mode,
+                touchpadLocked = cache("touchpadLocked")?.toBoolean() ?: false,
             )
         }
     }
@@ -211,6 +214,15 @@ class CycleNoiseModeAction : ActionCallback {
     }
 }
 
+class ToggleTouchpadLockAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val current = WidgetSnapshot.read(context).touchpadLocked
+        if (WidgetActions.setTouchpadLocked(context, !current)) {
+            EarbudsWidgetUpdater.updateInstalled(context)
+        }
+    }
+}
+
 internal object WidgetActions {
     fun setNoiseMode(context: Context, mode: NoiseControlMode): Boolean {
         val address = PreferencesStore.deviceAddress ?: return openApp(context)
@@ -227,6 +239,28 @@ internal object WidgetActions {
         )
         if (!sent) return openApp(context)
         PreferencesStore.setDeviceCache(address, "ncMode", mode.ordinal.toString())
+        return true
+    }
+
+    fun setTouchpadLocked(context: Context, locked: Boolean): Boolean {
+        val address = PreferencesStore.deviceAddress ?: return openApp(context)
+        val model = PreferencesStore.deviceModel
+            ?.let { name -> Models.entries.firstOrNull { it.name == name } }
+            ?: return openApp(context)
+        if (!BluetoothManager.isConnected) return openApp(context)
+        val cache = { key: String -> PreferencesStore.getDeviceCache(address, key) }
+        val encoder = LockTouchpadEncoder().apply {
+            targetModel = model
+            lockAll = locked
+            tapOn = cache("tapOn")?.toBoolean() ?: true
+            doubleTapOn = cache("dtapOn")?.toBoolean() ?: true
+            tripleTapOn = cache("ttapOn")?.toBoolean() ?: true
+            holdTapOn = cache("holdOn")?.toBoolean() ?: true
+            doubleTapCallOn = cache("dtapCall")?.toBoolean() ?: false
+            holdTapCallOn = cache("holdCall")?.toBoolean() ?: false
+        }
+        if (!BluetoothManager.send(encoder.encode().encode())) return openApp(context)
+        PreferencesStore.setDeviceCache(address, "touchpadLocked", locked.toString())
         return true
     }
 
