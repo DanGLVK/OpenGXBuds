@@ -69,6 +69,10 @@ library or Wear widget classes are used.
 - EarbudsWidgetUpdater debounces noise-mode-only updates by 400ms so brief
   one-ear ANC/placement transitions while removing earbuds do not flicker the
   widget; direct widget taps and battery/connection updates remain immediate.
+- Resize updates are debounced by 350ms in EarbudsControlWidgetReceiver: Samsung's
+  OneUI launcher sends options changes while its resize animation is still moving
+  the host view, and rendering immediately created the RemoteCompose player at an
+  intermediate width that stayed slightly narrow until the first button update.
 - Captured state branches are ordered with the current mode as branch 0 and
   tile click actions are remapped to those branch indices, so a fresh document
   never shows a one-frame Off highlight before its initial state is applied.

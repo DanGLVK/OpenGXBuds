@@ -7,8 +7,11 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.galaxybuds.client.core.NoiseControlMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -46,13 +49,24 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
     ) {
         val appContext = context.applicationContext
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.Default).launch {
-            try {
-                ExperimentalWidgetRenderer.updateWidget(appContext, appWidgetManager, appWidgetId)
-            } catch (t: Throwable) {
-                Log.w(TAG, "Widget resize update failed", t)
-            } finally {
-                pendingResult.finish()
+        // Samsung's OneUI launcher sends options changes while its resize animation is
+        // still moving the host view. Rendering immediately creates the RemoteCompose
+        // player at an intermediate width; it stays slightly narrow until a later
+        // widget update recreates it. Debounce until resize settles so the document
+        // is applied at the final width.
+        synchronized(optionsUpdateLock) {
+            optionsUpdateJob?.cancel()
+            optionsUpdateJob = CoroutineScope(Dispatchers.Default).launch {
+                try {
+                    delay(RESIZE_SETTLE_DELAY_MS)
+                    ExperimentalWidgetRenderer.updateWidget(appContext, appWidgetManager, appWidgetId)
+                } catch (_: CancellationException) {
+                    // Superseded by a newer options change.
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Widget resize update failed", t)
+                } finally {
+                    pendingResult.finish()
+                }
             }
         }
     }
@@ -142,5 +156,8 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
         const val EXTRA_NOISE_MODE_ORDINAL = "noise_mode_ordinal"
         const val ACTION_SIMULATE_CONNECTION = "com.galaxybuds.client.widget.ACTION_SIMULATE_CONNECTION"
         const val EXTRA_SIMULATED_CONNECTED = "simulated_connected"
+        private const val RESIZE_SETTLE_DELAY_MS = 350L
+        private val optionsUpdateLock = Any()
+        private var optionsUpdateJob: Job? = null
     }
 }
