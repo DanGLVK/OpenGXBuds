@@ -251,7 +251,7 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
                     onNoiseControlModeChange = { viewModel.setNoiseControlMode(it) },
                     onRename = { viewModel.openRenameDialog() },
                     onDisconnect = { viewModel.disconnect() },
-                    onConnect = { address, model, name -> viewModel.connectToDevice(address, model, name) },
+                    onConnect = { address, model, name -> viewModel.connectFull(address, model, name) },
                     navigator = navigator,
                     amoledTheme = amoledTheme,
                     onAmoledThemeChange = { viewModel.setAmoledTheme(it) },
@@ -861,7 +861,7 @@ fun MainCombinedContent(
                         val name = PreferencesStore.deviceName
                         if (address != null && modelName != null) {
                             val model = com.galaxybuds.client.core.Models.entries.firstOrNull { it.name == modelName } ?: com.galaxybuds.client.core.Models.NULL
-                            viewModel.connectToDevice(address, model, name)
+                            viewModel.connectFull(address, model, name)
                         }
                     }
                 },

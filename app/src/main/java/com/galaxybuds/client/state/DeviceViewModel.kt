@@ -1100,10 +1100,40 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun connectToDevice(address: String, model: Models, name: String?) {
-        currentAddress = address
+        prepareDeviceSession(address, model, name)
         val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(model)
         BluetoothManager.connect(address, spec?.serviceUuid ?: Uuids.SPP_STANDARD, model)
-        
+    }
+
+    /**
+     * User-initiated Connect: restore the audio link first when the earbuds are
+     * fully disconnected. The A2DP connection broadcast then starts SPP through
+     * the normal passive path. If only SPP is missing, connect it directly.
+     */
+    fun connectFull(address: String, model: Models, name: String?) {
+        prepareDeviceSession(address, model, name)
+        val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(model)
+        val audioConnected = runCatching {
+            a2dpProxy?.connectedDevices?.any { it.address.equals(address, ignoreCase = true) } == true
+        }.getOrNull() ?: _uiState.value.isAudioConnected
+
+        if (audioConnected) {
+            BluetoothManager.connect(address, spec?.serviceUuid ?: Uuids.SPP_STANDARD, model)
+            return
+        }
+
+        _uiState.value = _uiState.value.copy(connecting = true, error = null)
+        val requestedAudio = setProfileConnection(BluetoothProfile.A2DP, true, address)
+        setProfileConnection(BluetoothProfile.HEADSET, true, address)
+        if (!requestedAudio) {
+            // Profile proxy not ready (or hidden API unavailable): fall back to
+            // the old SPP-only path instead of leaving the button dead.
+            BluetoothManager.connect(address, spec?.serviceUuid ?: Uuids.SPP_STANDARD, model)
+        }
+    }
+
+    private fun prepareDeviceSession(address: String, model: Models, name: String?) {
+        currentAddress = address
         // Prefer the live system name; a rename after setup used to stay stuck
         // on the old cached name passed in here.
         val liveName = runCatching {
@@ -1276,26 +1306,32 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         setProfileConnection(BluetoothProfile.HEADSET, enabled)
     }
 
-    private fun setProfileConnection(profile: Int, connected: Boolean) {
+    private fun setProfileConnection(
+        profile: Int,
+        connected: Boolean,
+        address: String? = targetAddress(),
+    ): Boolean {
         val proxy = when (profile) {
             BluetoothProfile.A2DP -> a2dpProxy
             BluetoothProfile.HEADSET -> headsetProxy
             else -> null
         }
-        val address = targetAddress()
         val adapter = (getApplication<Application>().getSystemService(Context.BLUETOOTH_SERVICE) as AndroidBluetoothManager).adapter
         val device = if (address != null) adapter?.getRemoteDevice(address) else null
 
         if (proxy != null && device != null) {
-            try {
+            return try {
                 val methodName = if (connected) "connect" else "disconnect"
                 val method = proxy.javaClass.getMethod(methodName, BluetoothDevice::class.java)
                 method.isAccessible = true
                 method.invoke(proxy, device)
+                true
             } catch (e: Exception) {
                 Log.e("DeviceViewModel", "Failed to ${if (connected) "connect" else "disconnect"} profile $profile: ${e.message}")
+                false
             }
         }
+        return false
     }
 
     fun resetDevice() {
