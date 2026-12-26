@@ -251,6 +251,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val soundBalance: Int = 16,
         val noiseControlsOneEarbud: Boolean = false,
         val ambientOneEarbud: Boolean = false,
+        val gamingMode: Boolean = false,
         val ambientCustomEnabled: Boolean = false,
         val ambientCustomVolL: Int = 0,
         val ambientCustomVolR: Int = 0,
@@ -500,6 +501,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     /** Last extended-status cache payload written, for change detection (see updateStatus). */
     private var lastCacheSnapshot: Map<String, String?>? = null
     private var lastCacheAddress: String? = null
+    private var gamingReportSent: Boolean = false
 
     /**
      * A level byte is only believed when it looks like a percentage and the
@@ -564,6 +566,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 soundBalance = PreferencesStore.getDeviceCache(address, "soundBalance")?.toIntOrNull() ?: 16,
                 noiseControlsOneEarbud = PreferencesStore.getDeviceCache(address, "oneEarbud")?.toBoolean() ?: false,
                 ambientOneEarbud = PreferencesStore.getDeviceCache(address, "ambientOneEarbud")?.toBoolean() ?: false,
+                gamingMode = PreferencesStore.getDeviceCache(address, "gamingMode")?.toBoolean() ?: false,
                 ambientCustomEnabled = PreferencesStore.getDeviceCache(address, "ambCustEnabled")?.toBoolean() ?: false,
                 ambientCustomVolL = PreferencesStore.getDeviceCache(address, "ambCustVolL")?.toIntOrNull() ?: 0,
                 ambientCustomVolR = PreferencesStore.getDeviceCache(address, "ambCustVolR")?.toIntOrNull() ?: 0,
@@ -726,6 +729,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                         _uiState.value = _uiState.value.copy(connecting = true, error = null)
                     }
                     is BluetoothManager.Event.Connected -> {
+                        gamingReportSent = false
                         _uiState.value = _uiState.value.copy(connected = true, connecting = false, error = null)
                         
                         // The socket is up before the earbuds are listening. They
@@ -742,10 +746,14 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
 
                         send(SppMessage(MsgId.DEBUG_GET_ALL_DATA, model = _uiState.value.model))
                         send(SppMessage(MsgId.DEBUG_SERIAL_NUMBER, model = _uiState.value.model))
+                        // If the earbud switch was left on, report a running game
+                        // again for this session so low-latency mode actually engages.
+                        if (_uiState.value.gamingMode) sendGameModeState(true)
                         startRefreshLoop()
                     }
                     is BluetoothManager.Event.Disconnected -> {
                         currentAddress = null
+                        gamingReportSent = false
                         // The heartbeat must not outlive its socket.
                         refreshJob?.cancel()
                         refreshJob = null
@@ -967,6 +975,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 ambientCustomTone = event.ambientCustomSoundTone,
                 ambientCustomVoiceBoost = event.customizeConversationBoost,
                 ambientCustomNoiseReductionLevel = event.customizeNoiseReductionLevel,
+                gamingMode = event.adjustSoundSync,
                 leftImage = leftImg,
                 rightImage = rightImg,
             )
@@ -993,6 +1002,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     candidate["ambCustTone"] = event.ambientCustomSoundTone.toString()
                     candidate["ambCustVoiceBoost"] = event.customizeConversationBoost.toString()
                     candidate["ambCustNoiseRedLevel"] = event.customizeNoiseReductionLevel.toString()
+                    candidate["gamingMode"] = event.adjustSoundSync.toString()
                     event.touchpadOptionL?.let { candidate["touchL"] = it.name }
                     event.touchpadOptionR?.let { candidate["touchR"] = it.name }
                     candidate["tapOn"] = event.singleTapOn.toString()
@@ -1009,6 +1019,11 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             _uiState.value = newState
+            if (event.adjustSoundSync) {
+                if (!gamingReportSent) sendGameModeState(true)
+            } else {
+                gamingReportSent = false
+            }
             recordHistory(event)
             // Reply to EXTENDED_STATUS_UPDATED with MANAGER_INFO (0x88), as
             // both Samsung's Core manager and upstream GalaxyBudsClient do.
@@ -1172,6 +1187,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             soundBalance = PreferencesStore.getDeviceCache(address, "soundBalance")?.toIntOrNull() ?: 16,
             noiseControlsOneEarbud = PreferencesStore.getDeviceCache(address, "oneEarbud")?.toBoolean() ?: false,
             ambientOneEarbud = PreferencesStore.getDeviceCache(address, "ambientOneEarbud")?.toBoolean() ?: false,
+            gamingMode = PreferencesStore.getDeviceCache(address, "gamingMode")?.toBoolean() ?: false,
             ambientCustomEnabled = PreferencesStore.getDeviceCache(address, "ambCustEnabled")?.toBoolean() ?: false,
             ambientCustomVolL = PreferencesStore.getDeviceCache(address, "ambCustVolL")?.toIntOrNull() ?: 0,
             ambientCustomVolR = PreferencesStore.getDeviceCache(address, "ambCustVolR")?.toIntOrNull() ?: 0,
@@ -1296,6 +1312,36 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         // Boolean value has to be inverted: 0 for enabled, 1 for disabled
         send(SppMessage(MsgId.SET_SEAMLESS_CONNECTION, payload = byteArrayOf(if (enabled) 0 else 1), model = _uiState.value.model))
         _uiState.value = _uiState.value.copy(seamlessConnection = enabled)
+    }
+
+    /**
+     * Samsung's Gaming mode is two messages: 0x85 persists the "minimize audio
+     * delay" switch (ADJUST_SOUND_SYNC), while 0x87 reports whether a game is
+     * currently running (bit 4) and whether the phone is in use (bit 0). The
+     * earbuds only engage low latency when both agree.
+     */
+    fun setGamingMode(enabled: Boolean) {
+        val model = _uiState.value.model
+        val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(model)
+        if (spec?.supports(Features.GamingMode) != true || !_uiState.value.connected) return
+        if (enabled) {
+            send(SppMessage(MsgId.ADJUST_SOUND_SYNC, payload = byteArrayOf(1), model = model))
+            sendGameModeState(true)
+        } else {
+            send(SppMessage(MsgId.GAME_MODE, payload = byteArrayOf(0x01), model = model))
+            send(SppMessage(MsgId.ADJUST_SOUND_SYNC, payload = byteArrayOf(0), model = model))
+            gamingReportSent = false
+        }
+        _uiState.value = _uiState.value.copy(gamingMode = enabled)
+        targetAddress()?.let { PreferencesStore.setDeviceCache(it, "gamingMode", enabled.toString()) }
+    }
+
+    private fun sendGameModeState(gameRunning: Boolean) {
+        val model = _uiState.value.model
+        // Bit 0 = phone in use, bit 4 = game in foreground.
+        val state = if (gameRunning) 0x11 else 0x01
+        send(SppMessage(MsgId.GAME_MODE, payload = byteArrayOf(state.toByte()), model = model))
+        gamingReportSent = gameRunning
     }
 
     fun setAudioEnabled(enabled: Boolean) {

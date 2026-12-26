@@ -84,6 +84,8 @@
     <string name="calls">Chamadas</string>
     <string name="audio">Áudio</string>
     <string name="seamless_connection">Conexão direta de fones de ouvido</string>
+    <string name="gaming_mode">Modo de jogo</string>
+    <string name="gaming_mode_desc">Minimiza o atraso do áudio em jogos. Desative o áudio UHQ primeiro, se estiver ativado.</string>
     <string name="restore">Restaurar</string>
     <string name="touch_hold">Manter pressionado</string>
     <string name="sound_balance">Balanço de som da esq/dir</string>

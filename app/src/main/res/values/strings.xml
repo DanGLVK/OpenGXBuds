@@ -74,6 +74,8 @@
     <string name="calls">Calls</string>
     <string name="audio">Audio</string>
     <string name="seamless_connection">Seamless earbud connection</string>
+    <string name="gaming_mode">Gaming mode</string>
+    <string name="gaming_mode_desc">Minimize audio delay for games. Turn off UHQ audio first if enabled.</string>
     <string name="restore">Restore</string>
     <string name="touch_hold">Touch and hold</string>
     <string name="sound_balance">Left/right sound balance</string>
