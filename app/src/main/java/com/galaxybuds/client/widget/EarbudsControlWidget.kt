@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -1652,10 +1651,10 @@ private fun renderTwinBudsBitmap(widthPx: Int, heightPx: Int, night: Boolean): B
 
     val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = withAlpha(Color(0xFF000000).toArgb(), 0.42f)
+        color = withAlpha(Color(0xFF000000).toArgb(), if (night) 0.38f else 0.16f)
     }
-    canvas.drawOval(RectF(17f, 56.2f, 53f, 63.8f), shadow)
-    canvas.drawOval(RectF(63f, 56.2f, 99f, 63.8f), shadow)
+    canvas.drawOval(RectF(19f, 56.5f, 51f, 62.9f), shadow)
+    canvas.drawOval(RectF(65f, 56.5f, 97f, 62.9f), shadow)
 
     drawGlossyBud(canvas, 34f, 34f, -14f, left = true, night = night)
     drawGlossyBud(canvas, 82f, 34f, 14f, left = false, night = night)
@@ -1670,92 +1669,76 @@ private fun drawGlossyBud(canvas: Canvas, cx: Float, cy: Float, rotation: Float,
 
     val bodyCx = if (left) -2f else 2f
     val bodyRect = RectF(bodyCx - 16.5f, -22f, bodyCx + 16.5f, 18f)
-    if (night) {
-        val auraRect = RectF(bodyRect.left - 5.5f, bodyRect.top - 5f, bodyRect.right + 5.5f, bodyRect.bottom + 5f)
-        val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            shader = RadialGradient(
-                bodyRect.centerX(),
-                bodyRect.centerY(),
-                bodyRect.width() * 0.9f,
-                intArrayOf(
-                    withAlpha(Color(0xFF9FC4E4).toArgb(), 0.24f),
-                    withAlpha(Color(0xFF9FC4E4).toArgb(), 0f),
-                ),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawOval(auraRect, auraPaint)
-    }
+    val edgeColor = Color(if (night) 0xFF627280 else 0xFF3D4854).toArgb()
 
+    // Rear nozzle / wingtip (no outer aura halo)
     val stemCx = if (left) 12f else -12f
     val stemRect = RectF(stemCx - 8.5f, 4f, stemCx + 8.5f, 16f)
     val stemFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color(0xFF171E24).toArgb()
+        color = Color(if (night) 0xFF1C2228 else 0xFF1E252C).toArgb()
     }
     canvas.drawOval(stemRect, stemFill)
     val stemStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.1f
-        color = withAlpha(Color(0xFFC9D8E4).toArgb(), 0.55f)
+        strokeWidth = 0.9f
+        color = edgeColor
     }
     canvas.drawOval(stemRect, stemStroke)
 
+    // Main glossy black shell lifted slightly in dark mode so it separates
+    // cleanly from #101417 without needing a glowing halo around the buds.
     val bodyFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         shader = RadialGradient(
             bodyRect.left + bodyRect.width() * (if (left) 0.35f else 0.65f),
             bodyRect.top + bodyRect.height() * 0.28f,
-            bodyRect.width() * 0.72f,
-            intArrayOf(
-                Color(0xFF5F6F7B).toArgb(),
-                Color(0xFF26313A).toArgb(),
-                Color(0xFF0D1115).toArgb(),
-            ),
-            floatArrayOf(0f, 0.44f, 1f),
+            bodyRect.width() * 0.78f,
+            if (night) {
+                intArrayOf(
+                    Color(0xFF51606E).toArgb(),
+                    Color(0xFF2B343D).toArgb(),
+                    Color(0xFF1A2026).toArgb(),
+                )
+            } else {
+                intArrayOf(
+                    Color(0xFF475461).toArgb(),
+                    Color(0xFF232B33).toArgb(),
+                    Color(0xFF11161B).toArgb(),
+                )
+            },
+            floatArrayOf(0f, 0.48f, 1f),
             Shader.TileMode.CLAMP,
         )
     }
     canvas.drawOval(bodyRect, bodyFill)
-    val bodyStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1.3f
-        color = withAlpha(Color(0xFFC9D8E4).toArgb(), 0.72f)
-    }
-    canvas.drawOval(bodyRect, bodyStroke)
 
-    val rimCx = if (left) -5.5f else 5.5f
-    val rimRect = RectF(rimCx - 11f, -19.5f, rimCx + 11f, 7.5f)
-    val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1.4f
-        shader = LinearGradient(
-            rimRect.left,
-            rimRect.top,
-            rimRect.right,
-            rimRect.bottom,
-            intArrayOf(
-                withAlpha(Color(0xFFFFFFFF).toArgb(), 0.78f),
-                withAlpha(Color(0xFFFFFFFF).toArgb(), 0.20f),
-                0x00FFFFFF,
-            ),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-    }
-    canvas.drawOval(rimRect, rimPaint)
-
-    val highlightCx = if (left) -7f else 7f
+    // Crisp specular glint tucked inside the upper curve
+    val glintCx = bodyCx + (if (left) -6.5f else 6.5f)
+    val glintCy = -9.5f
     canvas.save()
-    canvas.rotate(if (left) -18f else 18f, highlightCx, -9f)
+    canvas.rotate(if (left) -18f else 18f, glintCx, glintCy)
     val highlight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = withAlpha(Color(0xFFFFFFFF).toArgb(), 0.30f)
+        color = Color(if (night) 0xB8E6EEF5 else 0x99FFFFFF).toArgb()
     }
-    canvas.drawOval(RectF(highlightCx - 4.5f, -16f, highlightCx + 4.5f, -2f), highlight)
+    canvas.drawOval(RectF(glintCx - 2.6f, glintCy - 5.2f, glintCx + 2.6f, glintCy + 5.2f), highlight)
     canvas.restore()
+
+    // Subtle acoustic vent recess on the lower outer face
+    val ventPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color(if (night) 0xFF11161B else 0xFF0A0D10).toArgb()
+    }
+    canvas.drawCircle(bodyCx + (if (left) -4.8f else 4.8f), 8.5f, 2.1f, ventPaint)
+
+    // Tight, crisp silhouette rim
+    val bodyStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 0.95f
+        color = edgeColor
+    }
+    canvas.drawOval(bodyRect, bodyStroke)
 
     canvas.restore()
 }

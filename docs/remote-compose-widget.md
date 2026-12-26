@@ -49,12 +49,14 @@ No Wear OS widget library or Wear widget classes are used.
   document creation and would snap completed by the time the user taps.
 - Noise icon paths use remotePath in constant 24-unit coordinates under a
   scale(component.width / 24, component.height / 24) transform because
-  remotePath arc conversion requires constant values. The Off icon draws a
-  background-colored wider slash underneath the glyph to cut a clean gap
-  through the Bluetooth rune.
-- Twin-buds rendering uses a brighter metallic rim/outline plus a subtle
-  dark-theme aura in both the Remote Compose canvas and the Glance fallback
-  bitmap so near-black buds stay visible on the dark widget card.
+  remotePath arc conversion requires constant values. The Off icon draws the
+  upper-right and lower-left Bluetooth rune halves with clean breaks around the
+  diagonal slash (no background-colored cutout) so it stays crisp across both
+  light/dark cards and animated pill transitions.
+- Twin-buds rendering lifts the dark-theme graphite shell slightly above the
+  card background with a thin, tight silhouette rim and internal studio sheen
+  (no outer aura halo) in both the Remote Compose canvas and the Glance fallback
+  bitmap so black buds stay crisp and separated from the dark widget card.
 - The captured content is a single tree with the current mode baked in; there
   are no unreachable state branches. Previous percentages/connection/mode seed
   animateRemoteFloat so unchanged values do not replay animations on charging

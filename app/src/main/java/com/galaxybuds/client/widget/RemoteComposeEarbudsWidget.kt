@@ -430,15 +430,22 @@ private val RtArcGreen = Color(0xFF42D360).rc
 private val RtArcRed = Color(0xFFEF5A5A).rc
 private val RtArcAmber = Color(0xFFF5B942).rc
 private val RtDisconnectedGlyph = Color(0xFF64717A).rc
-private val RtBoltDark = Color(0xFF11161B).rc
-private val RtBoltMid = Color(0xFF34424D).rc
-private val RtBoltRim = Color(0xFF8E9FAE).rc
-private val RtBudOutline = Color(0xB8C9D8E4).rc
-private val RtBudOutlineSoft = Color(0x8CC9D8E4).rc
-private val RtBudRimHighlight = Color(0x99FFFFFF).rc
-private val RtBudHighlight = Color(0x66FFFFFF).rc
-private val RtBudAura = Color(0x1FA4C8EC).rc
-private val RtShadow = Color(0x6B000000).rc
+private val RtShadowDark = Color(0x61000000).rc
+private val RtShadowLight = Color(0x28000000).rc
+private val RtBudBodyDark = Color(0xFF232A31).rc
+private val RtBudBodyLight = Color(0xFF151A1F).rc
+private val RtBudStemDark = Color(0xFF1C2228).rc
+private val RtBudStemLight = Color(0xFF1E252C).rc
+private val RtBudMidDark = Color(0xFF333D47).rc
+private val RtBudMidLight = Color(0xFF2C3640).rc
+private val RtBudEdgeDark = Color(0xFF627280).rc
+private val RtBudEdgeLight = Color(0xFF3D4854).rc
+private val RtBudSheenDark = Color(0xFF4D5B69).rc
+private val RtBudSheenLight = Color(0xFF44515E).rc
+private val RtBudGlintDark = Color(0xB8E6EEF5).rc
+private val RtBudGlintLight = Color(0x99FFFFFF).rc
+private val RtBudVentDark = Color(0xFF11161B).rc
+private val RtBudVentLight = Color(0xFF0A0D10).rc
 private val RtHoleMuted = Color(0x8C101417).rc
 private val RtHoleMutedLight = Color(0x8CF2F6FA).rc
 
@@ -459,6 +466,14 @@ private data class RtPalette(
     val budGlyph: RemoteColor,
     val caseStroke: RemoteColor,
     val hole: RemoteColor,
+    val shadow: RemoteColor,
+    val budBody: RemoteColor,
+    val budStem: RemoteColor,
+    val budMid: RemoteColor,
+    val budEdge: RemoteColor,
+    val budSheen: RemoteColor,
+    val budGlint: RemoteColor,
+    val budVent: RemoteColor,
 )
 
 private val DarkPalette = RtPalette(
@@ -478,6 +493,14 @@ private val DarkPalette = RtPalette(
     budGlyph = RtBudGlyphDark,
     caseStroke = RtCaseStrokeDark,
     hole = RtHoleMuted,
+    shadow = RtShadowDark,
+    budBody = RtBudBodyDark,
+    budStem = RtBudStemDark,
+    budMid = RtBudMidDark,
+    budEdge = RtBudEdgeDark,
+    budSheen = RtBudSheenDark,
+    budGlint = RtBudGlintDark,
+    budVent = RtBudVentDark,
 )
 
 private val LightPalette = RtPalette(
@@ -497,6 +520,14 @@ private val LightPalette = RtPalette(
     budGlyph = RtBudGlyphLight,
     caseStroke = RtCaseStrokeLight,
     hole = RtHoleMutedLight,
+    shadow = RtShadowLight,
+    budBody = RtBudBodyLight,
+    budStem = RtBudStemLight,
+    budMid = RtBudMidLight,
+    budEdge = RtBudEdgeLight,
+    budSheen = RtBudSheenLight,
+    budGlint = RtBudGlintLight,
+    budVent = RtBudVentLight,
 )
 
 private fun paletteFor(night: Boolean): RtPalette = if (night) DarkPalette else LightPalette
@@ -783,11 +814,6 @@ private fun RemoteCompact2x1(
     val colorLevel = animations.controlsLevel
     val shape = RemoteRoundedCornerShape((16f * s).rdp)
     val pillBaseBg = remoteColorLerp(palette.tileBgDim, palette.tileBg, colorLevel)
-    val pillBg = remoteColorLerp(
-        pillBaseBg,
-        palette.activeTileBg,
-        animations.highlightAlpha * colorLevel,
-    )
     val pillFgIcon = remoteColorLerp(
         palette.tileIconDim,
         palette.activeTileIcon,
@@ -891,7 +917,6 @@ private fun RemoteCompact2x1(
                 RemoteNoiseIconCanvas(
                     mode = currentMode,
                     color = pillFgIcon,
-                    backgroundColor = pillBg,
                     size = 20f * s,
                 )
                 RemoteBox(RemoteModifier.height((2f * s).rdp))
@@ -1607,7 +1632,6 @@ private fun RemoteModeTrack(
                         val mix = proximity * colorLevel
                         val targetFg = 0.55f.rf.isLessThan(mix).select(1f.rf, 0f.rf)
                         val color = remoteColorLerp(animInactiveColor, activeColor, targetFg)
-                        val cutout = remoteColorLerp(animBaseBg, palette.activeTileBg, mix)
                         val press = animations.let { pressScales[idx] }
                         scale(press, pivot = center) {
                             val iconPx = ch * (iconSize / height)
@@ -1615,7 +1639,7 @@ private fun RemoteModeTrack(
                             val iconTop = ch * 0.42f.rf - iconPx / 2f
                             translate(iconLeft, iconTop) {
                                 scale(iconPx / 24f.rf, iconPx / 24f.rf, pivot = RemoteOffset(0f.rf, 0f.rf)) {
-                                    drawNoiseGlyph24(tileMode, color, cutout)
+                                    drawNoiseGlyph24(tileMode, color)
                                 }
                             }
                             val textPaint = RemotePaint().apply {
@@ -1747,14 +1771,13 @@ private fun RemoteArcColumn(
 private fun RemoteNoiseIconCanvas(
     mode: TileMode,
     color: RemoteColor,
-    backgroundColor: RemoteColor,
     size: Float,
 ) {
     RemoteCanvas(modifier = RemoteModifier.size(size.rdp)) {
         val cw = remote.component.width
         val ch = remote.component.height
         scale(cw / 24f, ch / 24f, pivot = RemoteOffset(0f.rf, 0f.rf)) {
-            drawNoiseGlyph24(mode, color, backgroundColor)
+            drawNoiseGlyph24(mode, color)
         }
     }
 }
@@ -1763,7 +1786,6 @@ private fun RemoteNoiseIconCanvas(
 private fun RemoteDrawScope.drawNoiseGlyph24(
     mode: TileMode,
     color: RemoteColor,
-    backgroundColor: RemoteColor,
 ) {
     val stroke = RemotePaint().apply {
         style = RemotePaintingStyle.Stroke
@@ -1778,30 +1800,28 @@ private fun RemoteDrawScope.drawNoiseGlyph24(
     }
     when (mode) {
                     TileMode.Off -> {
-                        val rune = remotePath {
-                            moveTo(7.5f.rf, 8.5f.rf)
-                            lineToRelative(9f.rf, 7f.rf)
-                            lineToRelative(-4.5f.rf, 3.5f.rf)
-                            verticalLineTo(5f.rf)
-                            lineToRelative(4.5f.rf, 3.5f.rf)
+                        // Match Material BluetoothDisabled: complete upper-right and
+                        // lower-left rune halves with clean breaks around the slash,
+                        // avoiding a background-colored cutout that erased the rune.
+                        val upperWing = remotePath {
+                            moveTo(12f.rf, 8f.rf)
+                            lineTo(12f.rf, 3.5f.rf)
+                            lineTo(16.5f.rf, 8f.rf)
+                            lineTo(14.2f.rf, 10.3f.rf)
                         }
-                        drawPath(rune, stroke)
-                        val slashStart = RemoteOffset(4.5f.rf, 4.5f.rf)
-                        val slashEnd = RemoteOffset(19.5f.rf, 19.5f.rf)
-                        val slashCutout = RemotePaint().apply {
-                            style = RemotePaintingStyle.Stroke
-                            strokeWidth = 3.7f.rf
-                            strokeCap = RemoteStrokeCap.Round
-                            this.color = backgroundColor
+                        val lowerSpine = remotePath {
+                            moveTo(12f.rf, 15.8f.rf)
+                            lineTo(12f.rf, 20.5f.rf)
+                            lineTo(15.2f.rf, 17.3f.rf)
                         }
-                        drawLine(slashCutout, slashStart, slashEnd)
-                        val slashPaint = RemotePaint().apply {
-                            style = RemotePaintingStyle.Stroke
-                            strokeWidth = 2.1f.rf
-                            strokeCap = RemoteStrokeCap.Round
-                            this.color = color
+                        val lowerLeft = remotePath {
+                            moveTo(7.5f.rf, 16.5f.rf)
+                            lineTo(9.8f.rf, 14.2f.rf)
                         }
-                        drawLine(slashPaint, slashStart, slashEnd)
+                        drawPath(upperWing, stroke)
+                        drawPath(lowerSpine, stroke)
+                        drawPath(lowerLeft, stroke)
+                        drawLine(stroke, RemoteOffset(4.5f.rf, 4.5f.rf), RemoteOffset(19.5f.rf, 19.5f.rf))
                     }
                     TileMode.Ambient -> {
                         val speaker = remotePath {
@@ -1940,6 +1960,7 @@ private fun RemoteStatusDot(
 @Composable
 @RemoteComposable
 private fun RemoteTwinBuds(sizeWidth: Float, sizeHeight: Float, night: Boolean) {
+    val palette = paletteFor(night)
     RemoteCanvas(modifier = RemoteModifier.size(sizeWidth.rdp, sizeHeight.rdp)) {
         val cw = remote.component.width
         val ch = remote.component.height
@@ -1947,17 +1968,17 @@ private fun RemoteTwinBuds(sizeWidth: Float, sizeHeight: Float, night: Boolean) 
         val sy = ch / 68f
         val shadow = RemotePaint().apply {
             style = RemotePaintingStyle.Fill
-            color = RtShadow
+            color = palette.shadow
         }
         drawOval(
             shadow,
-            topLeft = RemoteOffset(sx * 17f, sy * 56.2f),
-            size = RemoteSize(sx * 36f, sy * 7.6f),
+            topLeft = RemoteOffset(sx * 19f, sy * 56.5f),
+            size = RemoteSize(sx * 32f, sy * 6.4f),
         )
         drawOval(
             shadow,
-            topLeft = RemoteOffset(sx * 63f, sy * 56.2f),
-            size = RemoteSize(sx * 36f, sy * 7.6f),
+            topLeft = RemoteOffset(sx * 65f, sy * 56.5f),
+            size = RemoteSize(sx * 32f, sy * 6.4f),
         )
         drawGlossyBud(
             centerX = sx * 34f,
@@ -1966,7 +1987,7 @@ private fun RemoteTwinBuds(sizeWidth: Float, sizeHeight: Float, night: Boolean) 
             left = true,
             sx = sx,
             sy = sy,
-            night = night,
+            palette = palette,
         )
         drawGlossyBud(
             centerX = sx * 82f,
@@ -1975,7 +1996,7 @@ private fun RemoteTwinBuds(sizeWidth: Float, sizeHeight: Float, night: Boolean) 
             left = false,
             sx = sx,
             sy = sy,
-            night = night,
+            palette = palette,
         )
     }
 }
@@ -1991,24 +2012,13 @@ private fun RemoteDrawScope.drawGlossyBud(
     left: Boolean,
     sx: RemoteFloat,
     sy: RemoteFloat,
-    night: Boolean,
+    palette: RtPalette,
 ) {
     rotate(rotation, pivot = RemoteOffset(centerX, centerY)) {
         val stemDx = if (left) 12f else -12f
         val bodyDx = if (left) -2f else 2f
-        if (night) {
-            drawOval(
-                RemotePaint().apply {
-                    style = RemotePaintingStyle.Fill
-                    color = RtBudAura
-                },
-                topLeft = RemoteOffset(
-                    centerX + sx * (bodyDx - 22f),
-                    centerY + sy * (-2f - 25f),
-                ),
-                size = RemoteSize(sx * 44f, sy * 50f),
-            )
-        }
+
+        // Rear nozzle / wingtip (no outer aura halo)
         val stemTopLeft = RemoteOffset(
             centerX + sx * (stemDx - 8.5f),
             centerY + sy * (10f - 6f),
@@ -2017,7 +2027,7 @@ private fun RemoteDrawScope.drawGlossyBud(
         drawOval(
             RemotePaint().apply {
                 style = RemotePaintingStyle.Fill
-                color = RtBoltDark
+                color = palette.budStem
             },
             topLeft = stemTopLeft,
             size = stemSize,
@@ -2025,12 +2035,15 @@ private fun RemoteDrawScope.drawGlossyBud(
         drawOval(
             RemotePaint().apply {
                 style = RemotePaintingStyle.Stroke
-                strokeWidth = sx * 1.2f
-                color = RtBudOutlineSoft
+                strokeWidth = sx * 0.9f
+                color = palette.budEdge
             },
             topLeft = stemTopLeft,
             size = stemSize,
         )
+
+        // Main glossy black shell lifted slightly in dark mode for clean
+        // figure-ground separation without a glowing halo behind the bud.
         val bodyTopLeft = RemoteOffset(
             centerX + sx * (bodyDx - 16.5f),
             centerY + sy * (-2f - 20f),
@@ -2039,66 +2052,76 @@ private fun RemoteDrawScope.drawGlossyBud(
         drawOval(
             RemotePaint().apply {
                 style = RemotePaintingStyle.Fill
-                color = RtBoltDark
+                color = palette.budBody
             },
             topLeft = bodyTopLeft,
             size = bodySize,
         )
+
+        // Subtle inner sculptural shading offset toward the studio light
+        val midShiftX = if (left) -1.5f else 1.5f
         drawOval(
             RemotePaint().apply {
                 style = RemotePaintingStyle.Fill
-                color = RtBoltMid
+                color = palette.budMid
             },
             topLeft = RemoteOffset(
-                centerX + sx * (bodyDx - 11f + (if (left) 1f else -1f)),
-                centerY + sy * (-2f - 14f),
+                centerX + sx * (bodyDx + midShiftX - 11.5f),
+                centerY + sy * (-17.5f),
             ),
-            size = RemoteSize(sx * 22f, sy * 28f),
+            size = RemoteSize(sx * 23f, sy * 29f),
         )
-        val highlightOffsetX = if (left) -7f else 7f
+
+        // Soft upper-outer dome sheen
+        val sheenShiftX = if (left) -4.5f else 4.5f
         drawOval(
             RemotePaint().apply {
                 style = RemotePaintingStyle.Fill
-                color = RtBoltRim
+                color = palette.budSheen
             },
             topLeft = RemoteOffset(
-                centerX + sx * (bodyDx + highlightOffsetX - 3.5f),
-                centerY + sy * (-2f - 11f),
+                centerX + sx * (bodyDx + sheenShiftX - 7.5f),
+                centerY + sy * (-16.5f),
             ),
-            size = RemoteSize(sx * 7f, sy * 10f),
+            size = RemoteSize(sx * 15f, sy * 17f),
         )
+
+        // Crisp specular glint tucked inside the upper curve
+        val glintX = centerX + sx * (bodyDx + (if (left) -6.5f else 6.5f))
+        val glintY = centerY + sy * (-9.5f)
+        rotate((if (left) -18f else 18f).rf, pivot = RemoteOffset(glintX, glintY)) {
+            drawOval(
+                RemotePaint().apply {
+                    style = RemotePaintingStyle.Fill
+                    color = palette.budGlint
+                },
+                topLeft = RemoteOffset(glintX - sx * 2.6f, glintY - sy * 5.2f),
+                size = RemoteSize(sx * 5.2f, sy * 10.4f),
+            )
+        }
+
+        // Subtle acoustic vent recess on the lower outer face
+        drawCircle(
+            RemotePaint().apply {
+                style = RemotePaintingStyle.Fill
+                color = palette.budVent
+            },
+            radius = sx * 2.1f,
+            center = RemoteOffset(
+                centerX + sx * (bodyDx + (if (left) -4.8f else 4.8f)),
+                centerY + sy * 8.5f,
+            ),
+        )
+
+        // Tight, crisp silhouette rim so black buds never dissolve into #101417
         drawOval(
             RemotePaint().apply {
                 style = RemotePaintingStyle.Stroke
-                strokeWidth = sx * 1.5f
-                color = RtBudOutline
+                strokeWidth = sx * 0.95f
+                color = palette.budEdge
             },
             topLeft = bodyTopLeft,
             size = bodySize,
-        )
-        val rimDx = if (left) -5.5f else 5.5f
-        drawOval(
-            RemotePaint().apply {
-                style = RemotePaintingStyle.Stroke
-                strokeWidth = sx * 1.6f
-                color = RtBudRimHighlight
-            },
-            topLeft = RemoteOffset(
-                centerX + sx * (rimDx - 11f),
-                centerY + sy * (-6f - 13.5f),
-            ),
-            size = RemoteSize(sx * 22f, sy * 27f),
-        )
-        drawOval(
-            RemotePaint().apply {
-                style = RemotePaintingStyle.Fill
-                color = RtBudHighlight
-            },
-            topLeft = RemoteOffset(
-                centerX + sx * (bodyDx + highlightOffsetX - 4.5f),
-                centerY + sy * (-2f - 14f),
-            ),
-            size = RemoteSize(sx * 10f, sy * 15f),
         )
     }
 }
