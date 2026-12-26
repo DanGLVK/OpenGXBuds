@@ -1360,14 +1360,6 @@ fun NoiseControlCard(
 
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f))
-                )
-
-                Box(
-                    modifier = Modifier
                         .offset { IntOffset(highlightOffset.roundToPx(), 0) }
                         .size(width = buttonWidth, height = 64.dp)
                         .clip(RoundedCornerShape(12.dp))
@@ -1440,10 +1432,6 @@ fun NoiseButton(
                 .fillMaxWidth()
                 .height(64.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(
-                    if (selected) Color.Transparent
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.1f)
-                )
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center
         ) {
