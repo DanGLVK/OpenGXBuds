@@ -270,7 +270,33 @@ looks right.
   resize, external state changes, and disconnect/reconnect. If you cannot
   verify a path on hardware, say it is unverified rather than assuming.
 
-## 8. If you only remember six things
+## 8. Official docs cross-check
+
+The Android Developers page
+`https://developer.android.com/develop/ui/compose/system/remote-compose`
+(checked 2026-12-26) confirms the document/player architecture, symbolic remote
+state, declarative actions, `RemoteAllStatesLayout`, `RemoteCanvas`, and the
+rule that `LaunchedEffect`/CompositionLocal do not drive host UI.
+
+Useful additions from that page:
+
+- Prefer host-resolved values (`remote.component.width` / `.height`,
+  `RemoteConfiguration`, `RemoteDensity`) over capture-time `LocalConfiguration`
+  / `LocalDensity` when behavior must track the live host surface.
+- Adaptive components such as `RemoteFitBox`, `RemoteCollapsibleRow`, and
+  `RemoteCollapsibleColumn` can handle varying remote sizes at runtime. They are
+  worth evaluating before hard-coding app-side layout breakpoints; this widget
+  kept explicit `OgxSpec` breakpoints for design fidelity, so host-side resizing
+  still relies on re-rendering and the resize debounce.
+- `RemoteMaterialTheme` is documented in the Wear Remote Material 3 library.
+  Do not pull Wear widget dependencies into a mobile widget just for theming.
+
+The official page does **not** cover the Android 16 `DrawInstructions` bridge,
+the package-backed `RemoteViews` wrapper, the alpha26 `PROFILE_WIDGETS` workaround,
+hard-coded click ripple behaviour, or launcher resize/dedupe races; those remain
+in the project widget notes.
+
+## 9. If you only remember six things
 
 1. Wrap `DrawInstructions` in a package-backed `FrameLayout` container.
 2. Use the custom API-6 `PROFILE_WIDGETS` profile, not `WIDGETS_V6/V7`.
