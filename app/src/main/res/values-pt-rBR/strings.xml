@@ -11,7 +11,7 @@
     <string name="widget_ogx_off_short">Des.</string>
     <string name="widget_ogx_ambient">Ambiente</string>
     <string name="widget_ogx_ambient_short">Amb.</string>
-    <string name="widget_ogx_anc">Ruído ativo</string>
+    <string name="widget_ogx_anc">Cancel. ruído</string>
     <string name="widget_ogx_anc_short">ANC</string>
     <string name="widget_ogx_connected">Conectado · Ativo</string>
     <string name="widget_ogx_disconnected">Desconectado</string>
