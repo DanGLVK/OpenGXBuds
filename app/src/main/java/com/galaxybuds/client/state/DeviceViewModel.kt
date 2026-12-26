@@ -379,6 +379,21 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         const val ACTION_ALIAS_CHANGED = "android.bluetooth.device.action.ALIAS_CHANGED"
     }
 
+    /**
+     * Buds Core previously shared Buds FE's drawables. If an old install
+     * cached FE icon names (or none at all), resolve the Core default now
+     * instead of showing FE art until the next status packet arrives. Real
+     * Core color choices such as buds_core_white_* are kept.
+     */
+    private fun resolveInitialIcon(model: Models, cached: String?, side: Int): String? {
+        val spec = com.galaxybuds.client.device.DeviceSpecHelper.findByModel(model) ?: return cached
+        val key = spec.iconResourceKey
+        if (key == "buds_core_onyx" && cached?.startsWith("buds_core_") != true) {
+            return "${key}_$side"
+        }
+        return cached
+    }
+
     private fun loadInitialState(): UiState {
         val address = PreferencesStore.deviceAddress
         val modelName = PreferencesStore.deviceModel
@@ -392,8 +407,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 serialRight = PreferencesStore.getDeviceCache(address, "serialR"),
                 hardwareVersion = PreferencesStore.getDeviceCache(address, "hwRev"),
                 softwareVersion = PreferencesStore.getDeviceCache(address, "swVer"),
-                leftImage = PreferencesStore.getDeviceCache(address, "leftImg"),
-                rightImage = PreferencesStore.getDeviceCache(address, "rightImg"),
+                leftImage = resolveInitialIcon(model, PreferencesStore.getDeviceCache(address, "leftImg"), 0),
+                rightImage = resolveInitialIcon(model, PreferencesStore.getDeviceCache(address, "rightImg"), 1),
                 batteryL = PreferencesStore.getDeviceCache(address, "battL")?.toIntOrNull(),
                 batteryR = PreferencesStore.getDeviceCache(address, "battR")?.toIntOrNull(),
                 batteryCase = PreferencesStore.getDeviceCache(address, "battCase")?.toIntOrNull(),
@@ -973,8 +988,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             serialRight = PreferencesStore.getDeviceCache(address, "serialR"),
             hardwareVersion = PreferencesStore.getDeviceCache(address, "hwRev"),
             softwareVersion = PreferencesStore.getDeviceCache(address, "swVer"),
-            leftImage = PreferencesStore.getDeviceCache(address, "leftImg"),
-            rightImage = PreferencesStore.getDeviceCache(address, "rightImg"),
+            leftImage = resolveInitialIcon(model, PreferencesStore.getDeviceCache(address, "leftImg"), 0),
+            rightImage = resolveInitialIcon(model, PreferencesStore.getDeviceCache(address, "rightImg"), 1),
             noiseControlMode = NoiseControlMode.entries.getOrNull(
                 PreferencesStore.getDeviceCache(address, "ncMode")?.toIntOrNull() ?: -1
             ) ?: NoiseControlMode.Off,
