@@ -1,13 +1,20 @@
 <resources>
     <string name="app_name">OpenGXBuds</string>
     <string name="widget_name">Controles dos fones</string>
-    <string name="widget_name_samsung">Controles dos fones (One UI)</string>
-    <string name="widget_settings_label">Configurações</string>
-    <string name="widget_case">Estojo</string>
-    <string name="widget_case_closed">Estojo fechado</string>
-    <string name="widget_tap_connect">Toque para conectar</string>
-    <string name="widget_tap_pair">Toque para parear</string>
-    <string name="widget_idle">Inativo</string>
+    <string name="widget_ogx_left">Esq.</string>
+    <string name="widget_ogx_right">Dir.</string>
+    <string name="widget_ogx_case">Estojo</string>
+    <string name="widget_ogx_left_short">E</string>
+    <string name="widget_ogx_right_short">D</string>
+    <string name="widget_ogx_case_short">C</string>
+    <string name="widget_ogx_off">Desativado</string>
+    <string name="widget_ogx_off_short">Des.</string>
+    <string name="widget_ogx_ambient">Ambiente</string>
+    <string name="widget_ogx_ambient_short">Amb.</string>
+    <string name="widget_ogx_anc">Ruído ativo</string>
+    <string name="widget_ogx_anc_short">ANC</string>
+    <string name="widget_ogx_connected">Conectado · Ativo</string>
+    <string name="widget_ogx_disconnected">Desconectado</string>
     <string name="welcome_title">Bem-vindo ao OpenGXBuds</string>
     <string name="welcome_desc">Conecte e gerencie seus Galaxy Buds com uma experiência moderna e nativa.</string>
     <string name="get_started">Começar</string>

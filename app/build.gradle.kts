@@ -95,6 +95,8 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("androidx.glance:glance-material3:1.2.0")
+    implementation("androidx.compose.remote:remote-creation-compose:1.0.0-alpha26")
+    implementation("androidx.compose.remote:remote-core:1.0.0-alpha26")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 

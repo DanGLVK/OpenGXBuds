@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Remote Compose declares minSdk 29, but is only invoked on API 36+;
+         API 28-35 use the Glance 1.2 fallback path. -->
+    <uses-sdk tools:overrideLibrary="androidx.compose.remote.creation.compose" />
 
     <uses-permission android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
@@ -69,18 +74,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/earbuds_widget_info" />
-        </receiver>
-
-        <receiver
-            android:name=".widget.SamsungStyleBudsWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_name_samsung">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/earbuds_samsung_widget_info" />
         </receiver>
 
     </application>

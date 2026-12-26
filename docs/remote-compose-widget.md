@@ -1,0 +1,51 @@
+# Experimental Remote Compose home-screen widget
+
+The single registered widget provider (EarbudsControlWidgetReceiver, a standard
+mobile AppWidgetProvider) tries to render a Jetpack Remote Compose document in
+a RemoteViews.DrawInstructions wrapper. If the host or capture is incompatible
+it falls back to the classic Glance 1.2.0 RemoteViews rendering path.
+
+## Dependencies
+
+Verified against Google Maven on 2026-12-26; both artifacts are alpha26:
+
+- androidx.compose.remote:remote-creation-compose:1.0.0-alpha26
+- androidx.compose.remote:remote-core:1.0.0-alpha26
+
+AGP 9.6.0-alpha07 and Kotlin 2.5.0-RC2 remain unchanged. No Wear OS widget
+library or Wear widget classes are used.
+
+## Compatibility isolation
+
+| Check | Android 16 result | Failure handling |
+| --- | --- | --- |
+| Build.VERSION.SDK_INT >= 36 (BAKLAVA) | 36 | API 28-35 are isolated to the Glance fallback before any DrawInstructions class is touched. |
+| RemoteViews.DrawInstructions.getSupportedVersion() | 6 (framework CoreDocument.DOCUMENT_API_LEVEL) | Requires >= 6 (the API-6 widget document profile). Any lower or throwing value is logged with "isolated to Glance fallback". |
+| RcPlatformProfiles.WIDGETS_V6 / WIDGETS_V7 | Not used | alpha26's factory lambdas drop the RemoteWriterEvents callback, so rememberPendingIntentAction throws "Could not store the pendingIntent, a RemoteWriterEvents is required". The widget uses RemoteProfile(apiLevel = 6, profileFlags = PROFILE_WIDGETS) instead; Operations.getOperations(6, PROFILE_WIDGETS) supports 124 operations and the AndroidX writer preserves the callback while encoding launcher-widget id actions. |
+| RemoteViews(DrawInstructions).getPackage() | Null at root | Samsung HoneySpace launcher throws NullPointerException on getPackage(); mApplication is not parceled with root DrawInstructions RemoteViews. The DrawInstructions child (with its FIRST_ACTION_ID pending intents) is nested in a package-backed FrameLayout RemoteViews container. Other host failures fall back to Glance. |
+| Capture/build exceptions | Fallback | Empty documents, unsupported operations under the API-6 profile, and any exception during capture or build are caught and routed to GlanceEarbudsWidget. |
+
+## Remote Compose authoring
+
+- UI is authored only with @RemoteComposable, RemoteBox/RemoteRow/RemoteColumn,
+  RemoteText (RemoteString), RemoteCanvas, and RemoteModifier.
+- Noise mode is a MutableRemoteInt branched with RemoteAllStatesLayout; tapping
+  a tile combines valueChangeAction (local mode + animation pulse state) with
+  rememberPendingIntentAction (broadcast to the provider for the real SPP
+  command and cache update).
+- Battery horseshoe arcs, the glossy twin-buds artwork, and noise icons are
+  drawn in RemoteCanvas using remote.component.width/height, with
+  animateRemoteFloat for arc sweep and active-tile pulse animation.
+- All animateRemoteFloat nodes are created once at the root of
+  RemoteComposeEarbudsContent and evaluated by a transparent root-level
+  RemoteCanvas before RemoteAllStatesLayout. Without that materialization the
+  lazy animation definitions land inside the first captured state branch, so
+  switching to Ambient/ANC shows arcs frozen at their initial value.
+- Noise icon paths use remotePath in constant 24-unit coordinates under a
+  scale(component.width / 24, component.height / 24) transform because
+  remotePath arc conversion requires constant values. The Off icon draws a
+  background-colored wider slash underneath the glyph to cut a clean gap
+  through the Bluetooth rune.
+- Twin-buds rendering uses a brighter metallic rim/outline plus a subtle
+  dark-theme aura in both the Remote Compose canvas and the Glance fallback
+  bitmap so near-black buds stay visible on the dark widget card.

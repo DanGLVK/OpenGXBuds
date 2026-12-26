@@ -1012,6 +1012,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     candidate["ambCustVoiceBoost"] = event.customizeConversationBoost.toString()
                     candidate["ambCustNoiseRedLevel"] = event.customizeNoiseReductionLevel.toString()
                     candidate["gamingMode"] = event.adjustSoundSync.toString()
+                    candidate["chgL"] = event.isLeftCharging.toString()
+                    candidate["chgR"] = event.isRightCharging.toString()
                     candidate["caseCharging"] = event.isCaseCharging.toString()
                     candidate["caseClosed"] = (
                         event.placementL == PlacementState.ClosedCase ||

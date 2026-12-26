@@ -3,59 +3,71 @@ package com.galaxybuds.client.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
+import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.action.actionStartActivity
-import androidx.glance.currentState
-import androidx.glance.state.GlanceStateDefinition
-import androidx.glance.state.PreferencesGlanceStateDefinition
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.glance.background
-import androidx.glance.unit.ColorProvider
+import androidx.glance.color.ColorProvider as DayNightColorProvider
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import com.galaxybuds.client.MainActivity
 import com.galaxybuds.client.R
 import com.galaxybuds.client.bt.BluetoothManager
@@ -63,7 +75,6 @@ import com.galaxybuds.client.core.MsgId
 import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.core.NoiseControlMode
 import com.galaxybuds.client.core.SppMessage
-import com.galaxybuds.client.protocol.encoders.LockTouchpadEncoder
 import com.galaxybuds.client.state.PreferencesStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,34 +84,55 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-
-private val BUCKETS = setOf(
-    DpSize(130.dp, 102.dp),
-    DpSize(130.dp, 220.dp),
-    DpSize(203.dp, 102.dp),
-    DpSize(276.dp, 102.dp),
-    DpSize(276.dp, 220.dp),
-)
-
-internal val WIDGET_MODES = listOf(
-    NoiseControlMode.Off,
-    NoiseControlMode.AmbientSound,
-    NoiseControlMode.NoiseReduction,
-)
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 internal val KEY_NOISE_MODE = ActionParameters.Key<String>("widget_noise_mode")
 internal val WIDGET_REVISION_KEY = intPreferencesKey("widget_revision")
 
+// ---------------------------------------------------------------------------
+// Prototype tokens (glance_earbud_widget_studio)
+// ---------------------------------------------------------------------------
+private fun dayNight(day: Long, night: Long) = DayNightColorProvider(Color(day), Color(night))
+
+private val OgxWidgetBg = dayNight(0xFFF2F6FA, 0xFF101417)
+private val OgxBorder = dayNight(0x1A0B1929, 0x17FFFFFF)
+private val OgxTileBg = dayNight(0xFFE3EAF1, 0xFF181D21)
+private val OgxTileBgDim = dayNight(0x85E3EAF1, 0x85181D21)
+private val OgxTileIcon = dayNight(0xFF2B3A48, 0xFFCDD6DD)
+private val OgxTileIconDim = dayNight(0x852B3A48, 0x85CDD6DD)
+private val OgxActiveTileBg = ColorProvider(Color(0xFFA4C8EC))
+private val OgxActiveTileIcon = ColorProvider(Color(0xFF0B1929))
+private val OgxDivider = dayNight(0x1F0B1929, 0x17FFFFFF)
+private val OgxTextPrimary = dayNight(0xFF0E1720, 0xFFE6ECEF)
+private val OgxTextMuted = dayNight(0xFF516170, 0xFF99A5AE)
+private val OgxStatusOn = ColorProvider(Color(0xFF42D360))
+private val OgxStatusOff = ColorProvider(Color(0xFF64717A))
+
+private const val OGX_TRACK_DAY = 0xFFD0D9E2
+private const val OGX_TRACK_NIGHT = 0xFF262E34
+private const val OGX_BUD_GLYPH_DAY = 0xFF1F2C38
+private const val OGX_BUD_GLYPH_NIGHT = 0xFFF2F6F8
+private const val OGX_CASE_STROKE_DAY = 0xFF465666
+private const val OGX_CASE_STROKE_NIGHT = 0xFFB5C2CC
+private const val OGX_DISCONNECTED_GLYPH = 0xFF64717A
+private const val OGX_ARC_GREEN = 0xFF42D360
+private const val OGX_ARC_RED = 0xFFEF5A5A
+private const val OGX_ARC_AMBER = 0xFFF5B942
+
+// ---------------------------------------------------------------------------
+// Snapshot + labels
+// ---------------------------------------------------------------------------
 data class WidgetSnapshot(
     val connected: Boolean,
     val deviceName: String,
     val leftPct: Int,
     val rightPct: Int,
     val casePct: Int,
+    val leftCharging: Boolean,
+    val rightCharging: Boolean,
     val caseCharging: Boolean,
-    val caseClosed: Boolean,
     val noiseMode: NoiseControlMode,
-    val touchpadLocked: Boolean,
 ) {
     companion object {
         fun read(context: Context): WidgetSnapshot {
@@ -109,12 +141,13 @@ data class WidgetSnapshot(
             val model = PreferencesStore.deviceModel
                 ?.let { name -> Models.entries.firstOrNull { it.name == name } }
                 ?: Models.NULL
-            val name = address?.let { PreferencesStore.getDeviceCache(it, "name") }
+            val rawName = address?.let { PreferencesStore.getDeviceCache(it, "name") }
                 ?: PreferencesStore.deviceName
                 ?: model.displayName.takeIf { it.isNotBlank() && it != "Unknown" }
                 ?: context.getString(R.string.app_name)
+            val name = rawName.trim().ifBlank { context.getString(R.string.app_name) }
             if (address == null) {
-                return WidgetSnapshot(false, name, 0, 0, 0, false, false, NoiseControlMode.Off, false)
+                return WidgetSnapshot(false, name, 0, 0, 0, false, false, false, NoiseControlMode.Off)
             }
             val cache = { key: String -> PreferencesStore.getDeviceCache(address, key) }
             val mode = cache("ncMode")?.toIntOrNull()
@@ -126,67 +159,64 @@ data class WidgetSnapshot(
                 leftPct = cache("battL")?.toIntOrNull()?.coerceIn(0, 100) ?: 0,
                 rightPct = cache("battR")?.toIntOrNull()?.coerceIn(0, 100) ?: 0,
                 casePct = cache("battCase")?.toIntOrNull()?.coerceIn(0, 100) ?: 0,
+                leftCharging = cache("chgL")?.toBoolean() ?: false,
+                rightCharging = cache("chgR")?.toBoolean() ?: false,
                 caseCharging = cache("caseCharging")?.toBoolean() ?: false,
-                caseClosed = cache("caseClosed")?.toBoolean() ?: false,
                 noiseMode = mode,
-                touchpadLocked = cache("touchpadLocked")?.toBoolean() ?: false,
             )
         }
     }
 }
 
 internal data class WidgetLabels(
-    val left: String,
-    val right: String,
-    val case: String,
-    val caseClosed: String,
+    val leftFull: String,
+    val rightFull: String,
+    val caseFull: String,
+    val leftShort: String,
+    val rightShort: String,
+    val caseShort: String,
+    val offFull: String,
+    val offShort: String,
+    val ambientFull: String,
+    val ambientShort: String,
+    val ancFull: String,
+    val ancShort: String,
     val connected: String,
     val disconnected: String,
-    val tapConnect: String,
-    val tapPair: String,
-    val idle: String,
-    val off: String,
-    val ambient: String,
-    val anc: String,
-    val settings: String,
-    val settingsLabel: String,
 ) {
     companion object {
         fun from(context: Context) = WidgetLabels(
-            left = context.getString(R.string.left),
-            right = context.getString(R.string.right),
-            case = context.getString(R.string.widget_case),
-            caseClosed = context.getString(R.string.widget_case_closed),
-            connected = context.getString(R.string.connected),
-            disconnected = context.getString(R.string.disconnected),
-            tapConnect = context.getString(R.string.widget_tap_connect),
-            tapPair = context.getString(R.string.widget_tap_pair),
-            idle = context.getString(R.string.widget_idle),
-            off = context.getString(R.string.noise_off),
-            ambient = context.getString(R.string.noise_ambient),
-            anc = context.getString(R.string.noise_anc),
-            settings = context.getString(R.string.advanced_features),
-            settingsLabel = context.getString(R.string.widget_settings_label),
+            leftFull = context.getString(R.string.widget_ogx_left),
+            rightFull = context.getString(R.string.widget_ogx_right),
+            caseFull = context.getString(R.string.widget_ogx_case),
+            leftShort = context.getString(R.string.widget_ogx_left_short),
+            rightShort = context.getString(R.string.widget_ogx_right_short),
+            caseShort = context.getString(R.string.widget_ogx_case_short),
+            offFull = context.getString(R.string.widget_ogx_off),
+            offShort = context.getString(R.string.widget_ogx_off_short),
+            ambientFull = context.getString(R.string.widget_ogx_ambient),
+            ambientShort = context.getString(R.string.widget_ogx_ambient_short),
+            ancFull = context.getString(R.string.widget_ogx_anc),
+            ancShort = context.getString(R.string.widget_ogx_anc_short),
+            connected = context.getString(R.string.widget_ogx_connected),
+            disconnected = context.getString(R.string.widget_ogx_disconnected),
         )
     }
 }
 
-class EarbudsControlWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = EarbudsControlWidget()
-}
-
-class EarbudsControlWidget : GlanceAppWidget() {
+// ---------------------------------------------------------------------------
+// Widget + receiver
+// ---------------------------------------------------------------------------
+class GlanceEarbudsWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
-    override val sizeMode: SizeMode = SizeMode.Responsive(BUCKETS)
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val revision = currentState<Preferences>()[WIDGET_REVISION_KEY] ?: 0
             val snapshot = remember(revision) { WidgetSnapshot.read(context) }
             val labels = remember(revision) { WidgetLabels.from(context) }
-            GlanceTheme {
-                WidgetContent(snapshot, labels)
-            }
+            WidgetContent(context, snapshot, labels)
         }
     }
 
@@ -203,6 +233,9 @@ class EarbudsControlWidget : GlanceAppWidget() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Actions
+// ---------------------------------------------------------------------------
 class SetNoiseModeAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val mode = parameters[KEY_NOISE_MODE]
@@ -228,15 +261,6 @@ class CycleNoiseModeAction : ActionCallback {
     }
 }
 
-class ToggleTouchpadLockAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val current = WidgetSnapshot.read(context).touchpadLocked
-        if (WidgetActions.setTouchpadLocked(context, !current)) {
-            EarbudsWidgetUpdater.updateInstalled(context)
-        }
-    }
-}
-
 internal object WidgetActions {
     fun setNoiseMode(context: Context, mode: NoiseControlMode): Boolean {
         val address = PreferencesStore.deviceAddress ?: return openApp(context)
@@ -256,28 +280,6 @@ internal object WidgetActions {
         return true
     }
 
-    fun setTouchpadLocked(context: Context, locked: Boolean): Boolean {
-        val address = PreferencesStore.deviceAddress ?: return openApp(context)
-        val model = PreferencesStore.deviceModel
-            ?.let { name -> Models.entries.firstOrNull { it.name == name } }
-            ?: return openApp(context)
-        if (!BluetoothManager.isConnected) return openApp(context)
-        val cache = { key: String -> PreferencesStore.getDeviceCache(address, key) }
-        val encoder = LockTouchpadEncoder().apply {
-            targetModel = model
-            lockAll = locked
-            tapOn = cache("tapOn")?.toBoolean() ?: true
-            doubleTapOn = cache("dtapOn")?.toBoolean() ?: true
-            tripleTapOn = cache("ttapOn")?.toBoolean() ?: true
-            holdTapOn = cache("holdOn")?.toBoolean() ?: true
-            doubleTapCallOn = cache("dtapCall")?.toBoolean() ?: false
-            holdTapCallOn = cache("holdCall")?.toBoolean() ?: false
-        }
-        if (!BluetoothManager.send(encoder.encode().encode())) return openApp(context)
-        PreferencesStore.setDeviceCache(address, "touchpadLocked", locked.toString())
-        return true
-    }
-
     private fun openApp(context: Context): Boolean {
         context.startActivity(
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -286,6 +288,9 @@ internal object WidgetActions {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Process-wide updater with Glance state revision
+// ---------------------------------------------------------------------------
 object EarbudsWidgetUpdater {
     private const val TAG = "WidgetUpdater"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -297,12 +302,6 @@ object EarbudsWidgetUpdater {
     @Volatile
     private var lastKey: String? = null
 
-    /**
-     * Start a process-wide connection observer. The background connection
-     * service can connect or drop while no DeviceViewModel exists, so relying
-     * only on ViewModel callbacks left home-screen widgets stuck on the cached
-     * "disconnected" view.
-     */
     fun start(context: Context) {
         if (started) return
         started = true
@@ -314,7 +313,6 @@ object EarbudsWidgetUpdater {
         }
     }
 
-    /** Call after device state/cache changes; only updates installed widgets when the snapshot changed. */
     fun requestUpdate(context: Context) {
         val appContext = context.applicationContext
         scope.launch {
@@ -329,9 +327,6 @@ object EarbudsWidgetUpdater {
                 refreshIfChanged(appContext)
                 return
             } catch (t: Throwable) {
-                // A transient Glance/WorkManager startup failure must not kill
-                // the connection collector; otherwise later connects never
-                // refresh the widget.
                 Log.w(TAG, "refresh($reason) attempt $attempt failed", t)
                 if (attempt >= 6) return
                 delay(1000L * attempt)
@@ -345,542 +340,812 @@ object EarbudsWidgetUpdater {
             val snapshot = WidgetSnapshot.read(appContext)
             val key = snapshot.toString()
             if (key == lastKey) return@withLock
-            Log.i(TAG, "Updating widgets: connected=${snapshot.connected} key=$key")
+            Log.i(TAG, "Updating widget: connected=${snapshot.connected} key=$key")
             updateInstalled(appContext)
             lastKey = key
         }
     }
 
-    /** Refreshes every installed widget style after a state or action change. */
     suspend fun updateInstalled(context: Context) {
-        val appContext = context.applicationContext
-        val manager = GlanceAppWidgetManager(appContext)
-        updateClass(appContext, manager, EarbudsControlWidget::class.java, EarbudsControlWidget())
-        updateClass(appContext, manager, SamsungStyleBudsWidget::class.java, SamsungStyleBudsWidget())
-    }
-
-    private suspend fun updateClass(
-        context: Context,
-        manager: GlanceAppWidgetManager,
-        widgetClass: Class<out GlanceAppWidget>,
-        widget: GlanceAppWidget,
-    ) {
-        val ids = manager.getGlanceIds(widgetClass)
-        for (glanceId in ids) {
-            // Glance sessions keep the original provideContent lambda. Bumping
-            // the revision read via currentState forces it to re-read the
-            // fresh source snapshot instead of re-sending the first frame.
-            updateAppWidgetState(context, glanceId) { prefs ->
-                prefs[WIDGET_REVISION_KEY] = (prefs[WIDGET_REVISION_KEY] ?: 0) + 1
-            }
-            widget.update(context, glanceId)
-        }
+        ExperimentalWidgetRenderer.updateAll(context.applicationContext)
     }
 }
 
+// ---------------------------------------------------------------------------
+// Breakpoints and scaling
+// ---------------------------------------------------------------------------
 @Composable
-private fun WidgetContent(snapshot: WidgetSnapshot, labels: WidgetLabels) {
+private fun WidgetContent(context: Context, snapshot: WidgetSnapshot, labels: WidgetLabels) {
     val size = LocalSize.current
-    val expanded = size.height >= 200.dp && size.width >= 240.dp
-    val tile = size.height >= 200.dp && !expanded
-    val wide = size.width >= 240.dp && !expanded && !tile
-    val medium = size.width >= 180.dp && !expanded && !tile && !wide
-    val radius = when {
-        expanded || tile -> 28.dp
-        wide || medium -> 26.dp
-        else -> 24.dp
-    }
-    val root = GlanceModifier
-        .fillMaxSize()
-        .background(GlanceTheme.colors.widgetBackground)
-        .cornerRadius(radius)
-
-    when {
-        !snapshot.connected -> DisconnectedContent(
-            modifier = root.clickable(actionStartActivity<MainActivity>()),
-            snapshot = snapshot,
-            labels = labels,
-            compact = !expanded && !tile,
-        )
-        expanded -> Expanded4x2Layout(root, snapshot, labels)
-        tile -> Tile2x2Layout(root, snapshot, labels)
-        wide -> Wide4x1Layout(root, snapshot, labels)
-        medium -> Medium3x1Layout(root, snapshot, labels)
-        else -> Compact2x1Layout(root, snapshot, labels)
-    }
-}
-
-@Composable
-private fun DisconnectedContent(
-    modifier: GlanceModifier,
-    snapshot: WidgetSnapshot,
-    labels: WidgetLabels,
-    compact: Boolean,
-) {
-    if (compact) {
-        Row(
-            modifier = modifier.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalAlignment = Alignment.CenterHorizontally,
+    val spec = pickSpec(size.width.value, size.height.value)
+    val scale = fitScale(size.width.value, size.height.value, spec)
+    val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val outerRadius = (spec.radius * scale).dp
+    val contentRadius = ((spec.radius - 1f) * scale).coerceAtLeast(0f).dp
+    if (!snapshot.connected) {
+        Box(
+            modifier = GlanceModifier.fillMaxSize().background(OgxBorder).cornerRadius(outerRadius),
+            contentAlignment = Alignment.Center,
         ) {
             Box(
-                modifier = GlanceModifier.size(42.dp).background(GlanceTheme.colors.surfaceVariant).cornerRadius(21.dp),
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding((1f * scale).dp)
+                    .background(OgxWidgetBg)
+                    .cornerRadius(contentRadius),
                 contentAlignment = Alignment.Center,
             ) {
-                WIcon(R.drawable.widget_bluetooth, 20.dp, GlanceTheme.colors.onSurfaceVariant)
-            }
-            Spacer(GlanceModifier.width(12.dp))
-            Column(horizontalAlignment = Alignment.Start) {
-                WText(
-                    text = if (snapshot.deviceName.isNotBlank()) snapshot.deviceName else labels.disconnected,
-                    size = 13.sp,
-                    weight = FontWeight.Bold,
-                    color = GlanceTheme.colors.onSurface,
-                )
-                Spacer(GlanceModifier.height(2.dp))
-                WText(labels.tapPair, 11.sp, GlanceTheme.colors.onSurfaceVariant)
+                Box(
+                    modifier = GlanceModifier.fillMaxSize().clickable(actionStartActivity<MainActivity>()),
+                ) {
+                    when (spec) {
+                        COMPACT_2X1 -> Compact2x1Content(snapshot, labels, scale, night, false)
+                        STRIP_3X1 -> Strip3x1Content(snapshot, labels, scale, night, false)
+                        BAR_4X1 -> Bar4x1Content(snapshot, labels, scale, night, false)
+                        SQUARE_2X2 -> Square2x2Content(snapshot, labels, scale, night, false)
+                        else -> Hero4x2Content(snapshot, labels, scale, night, false)
+                    }
+                }
             }
         }
     } else {
-        Column(
-            modifier = modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = GlanceModifier.fillMaxSize().background(OgxBorder).cornerRadius(outerRadius),
+            contentAlignment = Alignment.Center,
         ) {
             Box(
-                modifier = GlanceModifier.size(52.dp).background(GlanceTheme.colors.surfaceVariant).cornerRadius(26.dp),
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding((1f * scale).dp)
+                    .background(OgxWidgetBg)
+                    .cornerRadius(contentRadius),
                 contentAlignment = Alignment.Center,
             ) {
-                WIcon(R.drawable.widget_bluetooth, 24.dp, GlanceTheme.colors.onSurfaceVariant)
+                Box(modifier = GlanceModifier.fillMaxSize()) {
+                    when (spec) {
+                        COMPACT_2X1 -> Compact2x1Content(snapshot, labels, scale, night, true)
+                        STRIP_3X1 -> Strip3x1Content(snapshot, labels, scale, night, true)
+                        BAR_4X1 -> Bar4x1Content(snapshot, labels, scale, night, true)
+                        SQUARE_2X2 -> Square2x2Content(snapshot, labels, scale, night, true)
+                        else -> Hero4x2Content(snapshot, labels, scale, night, true)
+                    }
+                }
             }
-            Spacer(GlanceModifier.height(10.dp))
-            WText(labels.disconnected, 15.sp, GlanceTheme.colors.onSurface, FontWeight.Bold)
-            Spacer(GlanceModifier.height(2.dp))
-            WText(labels.tapConnect, 11.sp, GlanceTheme.colors.onSurfaceVariant)
         }
     }
 }
 
+// ---------------------------------------------------------------------------
+// Layouts
+// ---------------------------------------------------------------------------
 @Composable
-private fun Compact2x1Layout(modifier: GlanceModifier, snapshot: WidgetSnapshot, labels: WidgetLabels) {
-    val mode = snapshot.noiseMode
-    val off = mode == NoiseControlMode.Off
-    Column(modifier = modifier.padding(12.dp)) {
+private fun Compact2x1Content(
+    snapshot: WidgetSnapshot,
+    labels: WidgetLabels,
+    s: Float,
+    night: Boolean,
+    connected: Boolean,
+) {
+    val openApp = actionStartActivity<MainActivity>()
+    Row(
+        modifier = GlanceModifier.fillMaxSize().padding(horizontal = (10f * s).dp, vertical = (8f * s).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
-            modifier = GlanceModifier.fillMaxWidth(),
+            modifier = GlanceModifier.width((78f * s).dp).clickable(openApp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WIcon(R.drawable.ic_earbud_left, 14.dp, batteryColor(snapshot.leftPct))
-                Spacer(GlanceModifier.width(4.dp))
-                WText("${snapshot.leftPct}%", 13.sp, batteryTextColor(snapshot.leftPct), FontWeight.Bold)
-            }
-            Spacer(GlanceModifier.defaultWeight())
-            Spacer(GlanceModifier.width(1.dp).height(14.dp).background(GlanceTheme.colors.surfaceVariant))
-            Spacer(GlanceModifier.defaultWeight())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WText("${snapshot.rightPct}%", 13.sp, batteryTextColor(snapshot.rightPct), FontWeight.Bold)
-                Spacer(GlanceModifier.width(4.dp))
-                WIcon(R.drawable.ic_earbud_right, 14.dp, batteryColor(snapshot.rightPct))
-            }
+            ArcColumn(
+                pct = snapshot.leftPct,
+                kind = ArcKind.Left,
+                charging = snapshot.leftCharging,
+                connected = connected,
+                night = night,
+                arcSize = (36f * s).dp,
+                stroke = 3.9f,
+                label = pctLabel(snapshot.leftPct, connected),
+                labelSize = (10f * s).sp,
+                labelColor = OgxTextPrimary,
+                labelWeight = FontWeight.Medium,
+                topGap = (2f * s).dp,
+                modifier = GlanceModifier.width((36f * s).dp),
+            )
+            Spacer(GlanceModifier.width((6f * s).dp))
+            ArcColumn(
+                pct = snapshot.rightPct,
+                kind = ArcKind.Right,
+                charging = snapshot.rightCharging,
+                connected = connected,
+                night = night,
+                arcSize = (36f * s).dp,
+                stroke = 3.9f,
+                label = pctLabel(snapshot.rightPct, connected),
+                labelSize = (10f * s).sp,
+                labelColor = OgxTextPrimary,
+                labelWeight = FontWeight.Medium,
+                topGap = (2f * s).dp,
+                modifier = GlanceModifier.width((36f * s).dp),
+            )
         }
-        Spacer(GlanceModifier.defaultWeight())
-        Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .background(if (off) GlanceTheme.colors.secondaryContainer else GlanceTheme.colors.primaryContainer)
-                .cornerRadius(18.dp)
-                .clickable(actionRunCallback<CycleNoiseModeAction>()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Box(
+            modifier = GlanceModifier.width((10f * s).dp).height((38f * s).dp),
+            contentAlignment = Alignment.Center,
         ) {
-            val tint = if (off) GlanceTheme.colors.onSecondaryContainer else GlanceTheme.colors.onPrimaryContainer
-            WIcon(noiseIcon(mode), 17.dp, tint)
-            Spacer(GlanceModifier.width(8.dp))
+            Spacer(GlanceModifier.width((1f * s).dp).height((38f * s).dp).background(OgxDivider))
+        }
+        val mode = snapshot.noiseMode
+        val pillBg = if (connected) OgxActiveTileBg else OgxTileBg
+        val pillFg = if (connected) OgxActiveTileIcon else OgxTileIcon
+        var pillModifier = GlanceModifier
+            .width((76f * s).dp)
+            .height((54f * s).dp)
+            .background(pillBg)
+            .cornerRadius((16f * s).dp)
+        if (connected) {
+            pillModifier = pillModifier.clickable(actionRunCallback<CycleNoiseModeAction>())
+        }
+        Column(
+            modifier = pillModifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WIcon(noiseIcon(mode), (20f * s).dp, pillFg)
+            Spacer(GlanceModifier.height((2f * s).dp))
             WText(
-                text = if (snapshot.caseClosed) "${noiseLabel(mode, labels)} · ${labels.idle}" else noiseLabel(mode, labels),
-                size = 13.sp,
-                weight = FontWeight.Bold,
-                color = tint,
+                if (connected) noiseShortLabel(mode, labels) else labels.offShort,
+                (10f * s).sp,
+                pillFg,
+                FontWeight.Bold,
             )
         }
     }
 }
 
 @Composable
-private fun Tile2x2Layout(modifier: GlanceModifier, snapshot: WidgetSnapshot, labels: WidgetLabels) {
-    Column(modifier = modifier.padding(14.dp)) {
-        Column(
-            modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+private fun Strip3x1Content(
+    snapshot: WidgetSnapshot,
+    labels: WidgetLabels,
+    s: Float,
+    night: Boolean,
+    connected: Boolean,
+) {
+    val openApp = actionStartActivity<MainActivity>()
+    Row(
+        modifier = GlanceModifier.fillMaxSize().padding(horizontal = (10f * s).dp, vertical = (8f * s).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = GlanceModifier.width((100f * s).dp).clickable(openApp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BatteryOrb(snapshot.leftPct, R.drawable.ic_earbud_left, labels.left)
-                Spacer(GlanceModifier.width(14.dp))
-                BatteryOrb(snapshot.rightPct, R.drawable.ic_earbud_right, labels.right)
-            }
-            Spacer(GlanceModifier.height(6.dp))
-            CasePill(snapshot, labels.case, mini = true)
+            ArcColumn(
+                pct = snapshot.leftPct,
+                kind = ArcKind.Left,
+                charging = snapshot.leftCharging,
+                connected = connected,
+                night = night,
+                arcSize = (30f * s).dp,
+                stroke = 3.9f,
+                label = pctLabel(snapshot.leftPct, connected),
+                labelSize = (9.5f * s).sp,
+                labelColor = OgxTextPrimary,
+                labelWeight = FontWeight.Medium,
+                topGap = (2f * s).dp,
+                modifier = GlanceModifier.width((32f * s).dp),
+            )
+            Spacer(GlanceModifier.width((2f * s).dp))
+            ArcColumn(
+                pct = snapshot.rightPct,
+                kind = ArcKind.Right,
+                charging = snapshot.rightCharging,
+                connected = connected,
+                night = night,
+                arcSize = (30f * s).dp,
+                stroke = 3.9f,
+                label = pctLabel(snapshot.rightPct, connected),
+                labelSize = (9.5f * s).sp,
+                labelColor = OgxTextPrimary,
+                labelWeight = FontWeight.Medium,
+                topGap = (2f * s).dp,
+                modifier = GlanceModifier.width((32f * s).dp),
+            )
+            Spacer(GlanceModifier.width((2f * s).dp))
+            ArcColumn(
+                pct = snapshot.casePct,
+                kind = ArcKind.Case,
+                charging = snapshot.caseCharging,
+                connected = connected,
+                night = night,
+                arcSize = (30f * s).dp,
+                stroke = 3.9f,
+                label = pctLabel(snapshot.casePct, connected),
+                labelSize = (9.5f * s).sp,
+                labelColor = OgxTextPrimary,
+                labelWeight = FontWeight.Medium,
+                topGap = (2f * s).dp,
+                modifier = GlanceModifier.width((32f * s).dp),
+            )
         }
-        Spacer(GlanceModifier.height(6.dp))
-        Column {
-            WIDGET_MODES.forEach { mode ->
-                val active = snapshot.noiseMode == mode
-                Row(
-                    modifier = GlanceModifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                        .background(if (active) GlanceTheme.colors.primaryContainer else GlanceTheme.colors.surfaceVariant)
-                        .cornerRadius(19.dp)
-                        .clickable(actionRunCallback<SetNoiseModeAction>(actionParametersOf(KEY_NOISE_MODE to mode.name))),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val tint = if (active) GlanceTheme.colors.onPrimaryContainer else GlanceTheme.colors.onSurfaceVariant
-                    WIcon(noiseIcon(mode), 15.dp, tint)
-                    Spacer(GlanceModifier.width(8.dp))
-                    WText(noiseLabel(mode, labels), 12.sp, tint, FontWeight.Bold)
-                }
-                if (mode != WIDGET_MODES.last()) Spacer(GlanceModifier.height(6.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun BatteryOrb(pct: Int, iconRes: Int, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            modifier = GlanceModifier.size(30.dp).background(GlanceTheme.colors.surfaceVariant).cornerRadius(15.dp),
+            modifier = GlanceModifier.width((10f * s).dp).height((38f * s).dp),
             contentAlignment = Alignment.Center,
         ) {
-            WIcon(iconRes, 17.dp, batteryColor(pct))
+            Spacer(GlanceModifier.width((1f * s).dp).height((38f * s).dp).background(OgxDivider))
         }
-        WText("$pct%", 12.sp, batteryTextColor(pct), FontWeight.Bold)
-        WText(label.uppercase(), 8.sp, GlanceTheme.colors.onSurfaceVariant, FontWeight.Medium)
-    }
-}
-
-@Composable
-private fun CasePill(snapshot: WidgetSnapshot, caseLabel: String, mini: Boolean) {
-    val low = snapshot.casePct < 20
-    Row(
-        modifier = GlanceModifier
-            .height(22.dp)
-            .background(if (low) GlanceTheme.colors.errorContainer else GlanceTheme.colors.secondaryContainer)
-            .cornerRadius(11.dp)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val tint = if (low) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onSecondaryContainer
-        WIcon(R.drawable.ic_earbuds_case, if (mini) 12.dp else 14.dp, tint)
-        Spacer(GlanceModifier.width(4.dp))
-        WText("${snapshot.casePct}%", 11.sp, tint, FontWeight.Bold)
-        if (snapshot.caseCharging) {
-            Spacer(GlanceModifier.width(4.dp))
-            WIcon(R.drawable.widget_bolt, 10.dp, GlanceTheme.colors.primary)
-        } else if (!mini) {
-            Spacer(GlanceModifier.width(4.dp))
-            WText(caseLabel, 10.sp, tint)
-        }
-    }
-}
-
-@Composable
-private fun Medium3x1Layout(modifier: GlanceModifier, snapshot: WidgetSnapshot, labels: WidgetLabels) {
-    Row(
-        modifier = modifier.padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            BatteryLine(snapshot.leftPct, R.drawable.ic_earbud_left, "L")
-            Spacer(GlanceModifier.height(10.dp))
-            BatteryLine(snapshot.rightPct, R.drawable.ic_earbud_right, "R")
-        }
-        Spacer(GlanceModifier.width(10.dp))
         Row(
-            modifier = GlanceModifier
-                .background(GlanceTheme.colors.surfaceVariant)
-                .cornerRadius(27.dp)
-                .padding(4.dp),
+            modifier = GlanceModifier.width((152f * s).dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            WIDGET_MODES.forEach { mode ->
-                val active = snapshot.noiseMode == mode
-                val tint = if (active) GlanceTheme.colors.onPrimaryContainer else GlanceTheme.colors.onSurfaceVariant
-                Box(
-                    modifier = GlanceModifier
-                        .width(46.dp)
-                        .height(54.dp)
-                        .background(if (active) GlanceTheme.colors.primaryContainer else GlanceTheme.colors.surfaceVariant)
-                        .cornerRadius(27.dp)
-                        .clickable(actionRunCallback<SetNoiseModeAction>(actionParametersOf(KEY_NOISE_MODE to mode.name))),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    WIcon(noiseIcon(mode), 20.dp, tint)
-                }
-                if (mode != WIDGET_MODES.last()) Spacer(GlanceModifier.width(4.dp))
-            }
+            NoiseTile(
+                mode = NoiseControlMode.Off,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.width((48f * s).dp),
+                height = 52f * s,
+                radius = 14f * s,
+                iconSize = 18f * s,
+                labelSize = 9f * s,
+                useShortLabel = true,
+            )
+            Spacer(GlanceModifier.width((4f * s).dp))
+            NoiseTile(
+                mode = NoiseControlMode.AmbientSound,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.width((48f * s).dp),
+                height = 52f * s,
+                radius = 14f * s,
+                iconSize = 18f * s,
+                labelSize = 9f * s,
+                useShortLabel = true,
+            )
+            Spacer(GlanceModifier.width((4f * s).dp))
+            NoiseTile(
+                mode = NoiseControlMode.NoiseReduction,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.width((48f * s).dp),
+                height = 52f * s,
+                radius = 14f * s,
+                iconSize = 18f * s,
+                labelSize = 9f * s,
+                useShortLabel = true,
+            )
         }
     }
 }
 
 @Composable
-private fun BatteryLine(pct: Int, iconRes: Int, label: String) {
-    Column(modifier = GlanceModifier.fillMaxWidth()) {
-        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WIcon(iconRes, 13.dp, batteryColor(pct))
-                Spacer(GlanceModifier.width(3.dp))
-                WText(label, 12.sp, GlanceTheme.colors.onSurfaceVariant, FontWeight.Bold)
-            }
-            Spacer(GlanceModifier.defaultWeight())
-            WText("$pct%", 12.sp, batteryTextColor(pct), FontWeight.Bold)
-        }
-        Spacer(GlanceModifier.height(4.dp))
-        ProgressBar(pct, batteryColor(pct), 5.dp, GlanceTheme.colors.surfaceVariant)
-    }
-}
-
-@Composable
-private fun Wide4x1Layout(modifier: GlanceModifier, snapshot: WidgetSnapshot, labels: WidgetLabels) {
+private fun Bar4x1Content(
+    snapshot: WidgetSnapshot,
+    labels: WidgetLabels,
+    s: Float,
+    night: Boolean,
+    connected: Boolean,
+) {
+    val openApp = actionStartActivity<MainActivity>()
     Row(
-        modifier = modifier.padding(14.dp),
+        modifier = GlanceModifier.fillMaxSize().padding(horizontal = (12f * s).dp, vertical = (10f * s).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-            WideBattery(snapshot.leftPct, R.drawable.ic_earbud_left, "L", false, GlanceModifier.defaultWeight())
-            Spacer(GlanceModifier.width(6.dp))
-            WideBattery(snapshot.rightPct, R.drawable.ic_earbud_right, "R", false, GlanceModifier.defaultWeight())
-            Spacer(GlanceModifier.width(6.dp))
-            WideBattery(snapshot.casePct, R.drawable.ic_earbuds_case, "C", snapshot.caseCharging, GlanceModifier.defaultWeight())
-        }
-        Spacer(GlanceModifier.width(8.dp))
         Row(
-            modifier = GlanceModifier
-                .background(GlanceTheme.colors.surfaceVariant)
-                .cornerRadius(20.dp)
-                .padding(4.dp),
+            modifier = GlanceModifier.width((160f * s).dp).clickable(openApp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            WIDGET_MODES.forEach { mode ->
-                val active = snapshot.noiseMode == mode
-                val tint = if (active) GlanceTheme.colors.onPrimaryContainer else GlanceTheme.colors.onSurfaceVariant
-                Column(
-                    modifier = GlanceModifier
-                        .width(48.dp)
-                        .height(62.dp)
-                        .background(if (active) GlanceTheme.colors.primaryContainer else GlanceTheme.colors.surfaceVariant)
-                        .cornerRadius(16.dp)
-                        .clickable(actionRunCallback<SetNoiseModeAction>(actionParametersOf(KEY_NOISE_MODE to mode.name))),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    WIcon(noiseIcon(mode), 17.dp, tint)
-                    Spacer(GlanceModifier.height(4.dp))
-                    WText(noiseShort(mode, labels), 11.sp, tint, FontWeight.Bold)
-                }
-                if (mode != WIDGET_MODES.last()) Spacer(GlanceModifier.width(3.dp))
+            WBuds(width = (34f * s).dp, height = (24f * s).dp)
+            Spacer(GlanceModifier.width((8f * s).dp))
+            Row(
+                modifier = GlanceModifier.width((118f * s).dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ArcColumn(
+                    pct = snapshot.leftPct,
+                    kind = ArcKind.Left,
+                    charging = snapshot.leftCharging,
+                    connected = connected,
+                    night = night,
+                    arcSize = (36f * s).dp,
+                    stroke = 3.9f,
+                    label = pctLabel(snapshot.leftPct, connected),
+                    labelSize = (9.5f * s).sp,
+                    labelColor = OgxTextPrimary,
+                    labelWeight = FontWeight.Medium,
+                    topGap = (2f * s).dp,
+                    modifier = GlanceModifier.width((36f * s).dp),
+                )
+                Spacer(GlanceModifier.width((5f * s).dp))
+                ArcColumn(
+                    pct = snapshot.rightPct,
+                    kind = ArcKind.Right,
+                    charging = snapshot.rightCharging,
+                    connected = connected,
+                    night = night,
+                    arcSize = (36f * s).dp,
+                    stroke = 3.9f,
+                    label = pctLabel(snapshot.rightPct, connected),
+                    labelSize = (9.5f * s).sp,
+                    labelColor = OgxTextPrimary,
+                    labelWeight = FontWeight.Medium,
+                    topGap = (2f * s).dp,
+                    modifier = GlanceModifier.width((36f * s).dp),
+                )
+                Spacer(GlanceModifier.width((5f * s).dp))
+                ArcColumn(
+                    pct = snapshot.casePct,
+                    kind = ArcKind.Case,
+                    charging = snapshot.caseCharging,
+                    connected = connected,
+                    night = night,
+                    arcSize = (36f * s).dp,
+                    stroke = 3.9f,
+                    label = pctLabel(snapshot.casePct, connected),
+                    labelSize = (9.5f * s).sp,
+                    labelColor = OgxTextPrimary,
+                    labelWeight = FontWeight.Medium,
+                    topGap = (2f * s).dp,
+                    modifier = GlanceModifier.width((36f * s).dp),
+                )
             }
+        }
+        Box(
+            modifier = GlanceModifier.width((12f * s).dp).height((40f * s).dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Spacer(GlanceModifier.width((1f * s).dp).height((40f * s).dp).background(OgxDivider))
+        }
+        Row(
+            modifier = GlanceModifier.width((184f * s).dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NoiseTile(
+                mode = NoiseControlMode.Off,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.width((58f * s).dp),
+                height = 54f * s,
+                radius = 15f * s,
+                iconSize = 18f * s,
+                labelSize = 10f * s,
+                useShortLabel = true,
+            )
+            Spacer(GlanceModifier.width((5f * s).dp))
+            NoiseTile(
+                mode = NoiseControlMode.AmbientSound,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.width((58f * s).dp),
+                height = 54f * s,
+                radius = 15f * s,
+                iconSize = 18f * s,
+                labelSize = 10f * s,
+                useShortLabel = true,
+            )
+            Spacer(GlanceModifier.width((5f * s).dp))
+            NoiseTile(
+                mode = NoiseControlMode.NoiseReduction,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.width((58f * s).dp),
+                height = 54f * s,
+                radius = 15f * s,
+                iconSize = 18f * s,
+                labelSize = 10f * s,
+                useShortLabel = true,
+            )
         }
     }
 }
 
 @Composable
-private fun WideBattery(pct: Int, iconRes: Int, label: String, charging: Boolean, modifier: GlanceModifier) {
+private fun Square2x2Content(
+    snapshot: WidgetSnapshot,
+    labels: WidgetLabels,
+    s: Float,
+    night: Boolean,
+    connected: Boolean,
+) {
+    val openApp = actionStartActivity<MainActivity>()
     Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = GlanceModifier.fillMaxSize().padding((12f * s).dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            WIcon(iconRes, 14.dp, batteryColor(pct))
-            if (charging) {
-                Spacer(GlanceModifier.width(2.dp))
-                WIcon(R.drawable.widget_bolt, 10.dp, GlanceTheme.colors.primary)
-            }
+        Row(
+            modifier = GlanceModifier.height((22f * s).dp).fillMaxWidth().clickable(openApp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WBuds(width = (22f * s).dp, height = (16f * s).dp)
+            Spacer(GlanceModifier.width((6f * s).dp))
+            WText(
+                snapshot.deviceName,
+                (11.5f * s).sp,
+                OgxTextPrimary,
+                FontWeight.Bold,
+                modifier = GlanceModifier.defaultWeight(),
+                maxLines = 1,
+            )
+            Spacer(GlanceModifier.width((6f * s).dp))
+            Spacer(
+                GlanceModifier
+                    .size((6f * s).dp)
+                    .background(if (connected) OgxStatusOn else OgxStatusOff)
+                    .cornerRadius((3f * s).dp),
+            )
         }
-        Spacer(GlanceModifier.height(3.dp))
-        WText("$pct%", 12.sp, batteryTextColor(pct), FontWeight.Bold)
-        Spacer(GlanceModifier.height(4.dp))
-        ProgressBar(pct, batteryColor(pct), 5.dp, GlanceTheme.colors.surfaceVariant)
-        Spacer(GlanceModifier.height(2.dp))
-        WText(label, 9.sp, GlanceTheme.colors.onSurfaceVariant, FontWeight.Medium)
+        Spacer(GlanceModifier.defaultWeight())
+        Row(
+            modifier = GlanceModifier.height((54f * s).dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ArcColumn(
+                pct = snapshot.leftPct,
+                kind = ArcKind.Left,
+                charging = snapshot.leftCharging,
+                connected = connected,
+                night = night,
+                arcSize = (38f * s).dp,
+                stroke = 3.9f,
+                label = pctLabel(snapshot.leftPct, connected),
+                labelSize = (9.5f * s).sp,
+                labelColor = OgxTextPrimary,
+                labelWeight = FontWeight.Medium,
+                topGap = (2f * s).dp,
+                modifier = GlanceModifier.width((46f * s).dp),
+            )
+            Spacer(GlanceModifier.defaultWeight())
+            ArcColumn(
+                pct = snapshot.rightPct,
+                kind = ArcKind.Right,
+                charging = snapshot.rightCharging,
+                connected = connected,
+                night = night,
+                arcSize = (38f * s).dp,
+                stroke = 3.9f,
+                label = pctLabel(snapshot.rightPct, connected),
+                labelSize = (9.5f * s).sp,
+                labelColor = OgxTextPrimary,
+                labelWeight = FontWeight.Medium,
+                topGap = (2f * s).dp,
+                modifier = GlanceModifier.width((46f * s).dp),
+            )
+            Spacer(GlanceModifier.defaultWeight())
+            ArcColumn(
+                pct = snapshot.casePct,
+                kind = ArcKind.Case,
+                charging = snapshot.caseCharging,
+                connected = connected,
+                night = night,
+                arcSize = (38f * s).dp,
+                stroke = 3.9f,
+                label = pctLabel(snapshot.casePct, connected),
+                labelSize = (9.5f * s).sp,
+                labelColor = OgxTextPrimary,
+                labelWeight = FontWeight.Medium,
+                topGap = (2f * s).dp,
+                modifier = GlanceModifier.width((46f * s).dp),
+            )
+        }
+        Spacer(GlanceModifier.defaultWeight())
+        Row(
+            modifier = GlanceModifier.height((54f * s).dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NoiseTile(
+                mode = NoiseControlMode.Off,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.defaultWeight(),
+                height = 54f * s,
+                radius = 14f * s,
+                iconSize = 18f * s,
+                labelSize = 9.5f * s,
+                useShortLabel = true,
+            )
+            Spacer(GlanceModifier.width((5f * s).dp))
+            NoiseTile(
+                mode = NoiseControlMode.AmbientSound,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.defaultWeight(),
+                height = 54f * s,
+                radius = 14f * s,
+                iconSize = 18f * s,
+                labelSize = 9.5f * s,
+                useShortLabel = true,
+            )
+            Spacer(GlanceModifier.width((5f * s).dp))
+            NoiseTile(
+                mode = NoiseControlMode.NoiseReduction,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.defaultWeight(),
+                height = 54f * s,
+                radius = 14f * s,
+                iconSize = 18f * s,
+                labelSize = 9.5f * s,
+                useShortLabel = true,
+            )
+        }
     }
 }
 
 @Composable
-private fun Expanded4x2Layout(modifier: GlanceModifier, snapshot: WidgetSnapshot, labels: WidgetLabels) {
-    Column(modifier = modifier.padding(12.dp)) {
+private fun Hero4x2Content(
+    snapshot: WidgetSnapshot,
+    labels: WidgetLabels,
+    s: Float,
+    night: Boolean,
+    connected: Boolean,
+) {
+    val openApp = actionStartActivity<MainActivity>()
+    Column(
+        modifier = GlanceModifier.fillMaxSize().padding(horizontal = (16f * s).dp, vertical = (14f * s).dp),
+    ) {
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                WText(snapshot.deviceName, 16.sp, GlanceTheme.colors.onSurface, FontWeight.Bold, maxLines = 1)
-                Spacer(GlanceModifier.height(3.dp))
-                Row(
-                    modifier = GlanceModifier
-                        .height(20.dp)
-                        .background(
-                            if (snapshot.caseClosed) GlanceTheme.colors.secondaryContainer
-                            else GlanceTheme.colors.primaryContainer
-                        )
-                        .cornerRadius(10.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val tint = if (snapshot.caseClosed) GlanceTheme.colors.onSecondaryContainer
-                    else GlanceTheme.colors.onPrimaryContainer
-                    WIcon(R.drawable.widget_bluetooth, 10.dp, tint)
-                    Spacer(GlanceModifier.width(4.dp))
+            Column(
+                modifier = GlanceModifier.defaultWeight().clickable(openApp),
+            ) {
+                WBuds(width = (76f * s).dp, height = (48f * s).dp)
+                Spacer(GlanceModifier.height((2f * s).dp))
+                WText(
+                    snapshot.deviceName,
+                    (13f * s).sp,
+                    OgxTextPrimary,
+                    FontWeight.Bold,
+                    maxLines = 1,
+                )
+                Spacer(GlanceModifier.height((1f * s).dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(
+                        GlanceModifier
+                            .size((6f * s).dp)
+                            .background(if (connected) OgxStatusOn else OgxStatusOff)
+                            .cornerRadius((3f * s).dp),
+                    )
+                    Spacer(GlanceModifier.width((5f * s).dp))
                     WText(
-                        if (snapshot.caseClosed) labels.caseClosed else labels.connected,
-                        10.sp,
-                        tint,
-                        FontWeight.Bold,
+                        if (connected) labels.connected else labels.disconnected,
+                        (10f * s).sp,
+                        OgxTextMuted,
+                        FontWeight.Medium,
+                        maxLines = 1,
                     )
                 }
             }
-            Spacer(GlanceModifier.width(8.dp))
-            Box(
-                modifier = GlanceModifier
-                    .size(36.dp)
-                    .background(GlanceTheme.colors.surfaceVariant)
-                    .cornerRadius(18.dp)
-                    .clickable(actionStartActivity<MainActivity>()),
-                contentAlignment = Alignment.Center,
+            Spacer(GlanceModifier.width((8f * s).dp))
+            Row(
+                modifier = GlanceModifier.clickable(openApp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                WIcon(R.drawable.widget_settings, 17.dp, GlanceTheme.colors.onSurfaceVariant)
-            }
-        }
-        Spacer(GlanceModifier.height(8.dp))
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
-            BatteryModule(snapshot.leftPct, R.drawable.ic_earbud_left, labels.left, false, GlanceModifier.defaultWeight())
-            Spacer(GlanceModifier.width(8.dp))
-            BatteryModule(snapshot.rightPct, R.drawable.ic_earbud_right, labels.right, false, GlanceModifier.defaultWeight())
-            Spacer(GlanceModifier.width(8.dp))
-            BatteryModule(snapshot.casePct, R.drawable.ic_earbuds_case, labels.case, snapshot.caseCharging, GlanceModifier.defaultWeight())
-        }
-        Spacer(GlanceModifier.height(8.dp))
-        Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .background(GlanceTheme.colors.surfaceVariant)
-                .cornerRadius(22.dp)
-                .padding(4.dp),
-        ) {
-            WIDGET_MODES.forEach { mode ->
-                val active = snapshot.noiseMode == mode
-                val tint = if (active) GlanceTheme.colors.onPrimaryContainer else GlanceTheme.colors.onSurfaceVariant
-                Column(
-                    modifier = GlanceModifier
-                        .defaultWeight()
-                        .height(54.dp)
-                        .background(if (active) GlanceTheme.colors.primaryContainer else GlanceTheme.colors.surfaceVariant)
-                        .cornerRadius(17.dp)
-                        .clickable(actionRunCallback<SetNoiseModeAction>(actionParametersOf(KEY_NOISE_MODE to mode.name))),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    WIcon(noiseIcon(mode), 18.dp, tint)
-                    Spacer(GlanceModifier.height(4.dp))
-                    WText(noiseLabel(mode, labels), 12.sp, tint, FontWeight.Bold)
-                }
-                if (mode != WIDGET_MODES.last()) Spacer(GlanceModifier.width(4.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun BatteryModule(
-    pct: Int,
-    iconRes: Int,
-    label: String,
-    charging: Boolean,
-    modifier: GlanceModifier,
-) {
-    val low = pct < 20
-    Column(
-        modifier = modifier
-            .height(76.dp)
-            .background(if (low) GlanceTheme.colors.errorContainer else GlanceTheme.colors.surfaceVariant)
-            .cornerRadius(18.dp)
-            .padding(8.dp),
-    ) {
-        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            WIcon(iconRes, 18.dp, batteryColor(pct))
-            Spacer(GlanceModifier.defaultWeight())
-            if (charging) {
-                WIcon(R.drawable.widget_bolt, 13.dp, GlanceTheme.colors.primary)
-            } else {
-                WText(label, 10.sp, if (low) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onSurfaceVariant)
+                ArcColumn(
+                    pct = snapshot.leftPct,
+                    kind = ArcKind.Left,
+                    charging = snapshot.leftCharging,
+                    connected = connected,
+                    night = night,
+                    arcSize = (46f * s).dp,
+                    stroke = 4.1f,
+                    label = fullBatteryLabel(labels.leftFull, snapshot.leftPct, connected),
+                    labelSize = (9.5f * s).sp,
+                    labelColor = OgxTextMuted,
+                    labelWeight = FontWeight.Medium,
+                    topGap = (3f * s).dp,
+                )
+                Spacer(GlanceModifier.width((10f * s).dp))
+                ArcColumn(
+                    pct = snapshot.rightPct,
+                    kind = ArcKind.Right,
+                    charging = snapshot.rightCharging,
+                    connected = connected,
+                    night = night,
+                    arcSize = (46f * s).dp,
+                    stroke = 4.1f,
+                    label = fullBatteryLabel(labels.rightFull, snapshot.rightPct, connected),
+                    labelSize = (9.5f * s).sp,
+                    labelColor = OgxTextMuted,
+                    labelWeight = FontWeight.Medium,
+                    topGap = (3f * s).dp,
+                )
+                Spacer(GlanceModifier.width((10f * s).dp))
+                ArcColumn(
+                    pct = snapshot.casePct,
+                    kind = ArcKind.Case,
+                    charging = snapshot.caseCharging,
+                    connected = connected,
+                    night = night,
+                    arcSize = (46f * s).dp,
+                    stroke = 4.1f,
+                    label = fullBatteryLabel(labels.caseFull, snapshot.casePct, connected),
+                    labelSize = (9.5f * s).sp,
+                    labelColor = OgxTextMuted,
+                    labelWeight = FontWeight.Medium,
+                    topGap = (3f * s).dp,
+                )
             }
         }
         Spacer(GlanceModifier.defaultWeight())
-        WText(
-            "$pct%",
-            20.sp,
-            if (low) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onSurface,
-            FontWeight.Bold,
+        Row(
+            modifier = GlanceModifier.height((56f * s).dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NoiseTile(
+                mode = NoiseControlMode.Off,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.defaultWeight(),
+                height = 56f * s,
+                radius = 18f * s,
+                iconSize = 20f * s,
+                labelSize = 11f * s,
+                useShortLabel = false,
+            )
+            Spacer(GlanceModifier.width((10f * s).dp))
+            NoiseTile(
+                mode = NoiseControlMode.AmbientSound,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.defaultWeight(),
+                height = 56f * s,
+                radius = 18f * s,
+                iconSize = 20f * s,
+                labelSize = 11f * s,
+                useShortLabel = false,
+            )
+            Spacer(GlanceModifier.width((10f * s).dp))
+            NoiseTile(
+                mode = NoiseControlMode.NoiseReduction,
+                currentMode = snapshot.noiseMode,
+                connected = connected,
+                labels = labels,
+                s = s,
+                modifier = GlanceModifier.defaultWeight(),
+                height = 56f * s,
+                radius = 18f * s,
+                iconSize = 20f * s,
+                labelSize = 11f * s,
+                useShortLabel = false,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Components
+// ---------------------------------------------------------------------------
+@Composable
+private fun ArcColumn(
+    pct: Int,
+    kind: ArcKind,
+    charging: Boolean,
+    connected: Boolean,
+    night: Boolean,
+    arcSize: Dp,
+    stroke: Float,
+    label: String,
+    labelSize: TextUnit,
+    labelColor: ColorProvider,
+    labelWeight: FontWeight,
+    topGap: Dp,
+    modifier: GlanceModifier = GlanceModifier,
+) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        WBatteryArc(pct, kind, charging, connected, night, arcSize, stroke)
+        Spacer(GlanceModifier.height(topGap))
+        WText(label, labelSize, labelColor, labelWeight, maxLines = 1)
+    }
+}
+
+@Composable
+private fun NoiseTile(
+    mode: NoiseControlMode,
+    currentMode: NoiseControlMode,
+    connected: Boolean,
+    labels: WidgetLabels,
+    s: Float,
+    modifier: GlanceModifier,
+    height: Float,
+    radius: Float,
+    iconSize: Float,
+    labelSize: Float,
+    useShortLabel: Boolean,
+) {
+    val active = connected && isNoiseActive(currentMode, mode)
+    val bg = if (active) OgxActiveTileBg else if (connected) OgxTileBg else OgxTileBgDim
+    val fg = if (active) OgxActiveTileIcon else if (connected) OgxTileIcon else OgxTileIconDim
+    var tileModifier = modifier
+        .height(height.dp)
+        .background(bg)
+        .cornerRadius(radius.dp)
+    if (connected) {
+        tileModifier = tileModifier.clickable(
+            actionRunCallback<SetNoiseModeAction>(
+                actionParametersOf(KEY_NOISE_MODE to mode.name)
+            )
         )
-        Spacer(GlanceModifier.height(5.dp))
-        ProgressBar(
-            pct = pct,
-            color = batteryColor(pct),
-            height = 6.dp,
-            track = GlanceTheme.colors.widgetBackground,
+    }
+    Column(
+        modifier = tileModifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WIcon(noiseIcon(mode), iconSize.dp, fg)
+        Spacer(GlanceModifier.height((2f * s).dp))
+        WText(
+            if (useShortLabel) noiseShortLabel(mode, labels) else noiseFullLabel(mode, labels),
+            labelSize.sp,
+            fg,
+            FontWeight.Bold,
+            maxLines = 1,
         )
     }
 }
 
 @Composable
-private fun ProgressBar(pct: Int, color: ColorProvider, height: Dp, track: ColorProvider) {
-    LinearProgressIndicator(
-        progress = pct.coerceIn(0, 100) / 100f,
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(height)
-            .cornerRadius(height / 2),
-        color = color,
-        backgroundColor = track,
+private fun WBatteryArc(
+    pct: Int,
+    kind: ArcKind,
+    charging: Boolean,
+    connected: Boolean,
+    night: Boolean,
+    size: Dp,
+    stroke: Float,
+) {
+    val density = LocalContext.current.resources.displayMetrics.density
+    val px = (size.value * density).roundToInt().coerceAtLeast(1)
+    val bitmap = remember(px, pct, kind, charging, connected, night, stroke) {
+        renderBatteryArcBitmap(px, pct, kind, charging, connected, night, stroke)
+    }
+    Image(
+        provider = ImageProvider(bitmap),
+        contentDescription = null,
+        modifier = GlanceModifier.size(size),
+        contentScale = ContentScale.Fit,
     )
 }
 
 @Composable
-private fun batteryColor(pct: Int): ColorProvider =
-    if (pct < 20) GlanceTheme.colors.error else GlanceTheme.colors.primary
-
-@Composable
-private fun batteryTextColor(pct: Int): ColorProvider =
-    if (pct < 20) GlanceTheme.colors.error else GlanceTheme.colors.onSurface
-
-internal fun noiseIcon(mode: NoiseControlMode): Int = when (mode) {
-    NoiseControlMode.Off -> R.drawable.widget_noise_off
-    NoiseControlMode.AmbientSound -> R.drawable.widget_ambient
-    else -> R.drawable.widget_anc
-}
-
-internal fun noiseLabel(mode: NoiseControlMode, labels: WidgetLabels): String = when (mode) {
-    NoiseControlMode.Off -> labels.off
-    NoiseControlMode.AmbientSound -> labels.ambient
-    else -> labels.anc
-}
-
-internal fun noiseShort(mode: NoiseControlMode, labels: WidgetLabels): String = when (mode) {
-    NoiseControlMode.Off -> labels.off
-    NoiseControlMode.AmbientSound -> labels.ambient.take(3)
-    else -> labels.anc
+private fun WBuds(width: Dp, height: Dp) {
+    val context = LocalContext.current
+    val density = context.resources.displayMetrics.density
+    val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val wpx = (width.value * density).roundToInt().coerceAtLeast(1)
+    val hpx = (height.value * density).roundToInt().coerceAtLeast(1)
+    val bitmap = remember(wpx, hpx, night) { renderTwinBudsBitmap(wpx, hpx, night) }
+    Image(
+        provider = ImageProvider(bitmap),
+        contentDescription = null,
+        modifier = GlanceModifier.width(width).height(height),
+        contentScale = ContentScale.Fit,
+    )
 }
 
 @Composable
-internal fun WIcon(res: Int, size: Dp, tint: ColorProvider) {
+private fun WIcon(res: Int, size: Dp, tint: ColorProvider) {
     Image(
         provider = ImageProvider(res),
         contentDescription = null,
@@ -891,7 +1156,7 @@ internal fun WIcon(res: Int, size: Dp, tint: ColorProvider) {
 }
 
 @Composable
-internal fun WText(
+private fun WText(
     text: String,
     size: TextUnit,
     color: ColorProvider,
@@ -911,4 +1176,315 @@ internal fun WText(
         ),
         maxLines = maxLines,
     )
+}
+
+// ---------------------------------------------------------------------------
+// Labels / modes
+// ---------------------------------------------------------------------------
+private fun pctLabel(pct: Int, connected: Boolean): String =
+    if (connected) "$pct%" else "--"
+
+private fun fullBatteryLabel(name: String, pct: Int, connected: Boolean): String =
+    "$name ${pctLabel(pct, connected)}"
+
+private fun isNoiseActive(current: NoiseControlMode, target: NoiseControlMode): Boolean = when (target) {
+    NoiseControlMode.NoiseReduction ->
+        current == NoiseControlMode.NoiseReduction || current == NoiseControlMode.Adaptive
+    else -> current == target
+}
+
+private fun noiseIcon(mode: NoiseControlMode): Int = when (mode) {
+    NoiseControlMode.Off -> R.drawable.widget_noise_off
+    NoiseControlMode.AmbientSound -> R.drawable.widget_ambient
+    else -> R.drawable.widget_anc
+}
+
+private fun noiseShortLabel(mode: NoiseControlMode, labels: WidgetLabels): String = when (mode) {
+    NoiseControlMode.Off -> labels.offShort
+    NoiseControlMode.AmbientSound -> labels.ambientShort
+    else -> labels.ancShort
+}
+
+private fun noiseFullLabel(mode: NoiseControlMode, labels: WidgetLabels): String = when (mode) {
+    NoiseControlMode.Off -> labels.offFull
+    NoiseControlMode.AmbientSound -> labels.ambientFull
+    else -> labels.ancFull
+}
+
+// ---------------------------------------------------------------------------
+// Bitmap renderers (horseshoe arcs + glossy twin buds)
+// ---------------------------------------------------------------------------
+private enum class ArcKind { Left, Right, Case }
+
+private data class CanvasPalette(
+    val widgetBg: Int,
+    val track: Int,
+    val budGlyph: Int,
+    val caseStroke: Int,
+)
+
+private fun canvasPalette(night: Boolean): CanvasPalette = if (night) {
+    CanvasPalette(
+        widgetBg = Color(0xFF101417).toArgb(),
+        track = Color(OGX_TRACK_NIGHT).toArgb(),
+        budGlyph = Color(OGX_BUD_GLYPH_NIGHT).toArgb(),
+        caseStroke = Color(OGX_CASE_STROKE_NIGHT).toArgb(),
+    )
+} else {
+    CanvasPalette(
+        widgetBg = Color(0xFFF2F6FA).toArgb(),
+        track = Color(OGX_TRACK_DAY).toArgb(),
+        budGlyph = Color(OGX_BUD_GLYPH_DAY).toArgb(),
+        caseStroke = Color(OGX_CASE_STROKE_DAY).toArgb(),
+    )
+}
+
+private fun withAlpha(color: Int, alpha: Float): Int {
+    val a = (alpha.coerceIn(0f, 1f) * 255f).roundToInt()
+    return (color and 0x00FFFFFF) or (a shl 24)
+}
+
+private fun renderBatteryArcBitmap(
+    sizePx: Int,
+    pct: Int,
+    kind: ArcKind,
+    charging: Boolean,
+    connected: Boolean,
+    night: Boolean,
+    strokeView: Float,
+): Bitmap {
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val s = sizePx / 48f
+    val palette = canvasPalette(night)
+    val arcRect = RectF(5.5f * s, 5.5f * s, 42.5f * s, 42.5f * s)
+
+    val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = strokeView * s
+        strokeCap = Paint.Cap.ROUND
+    }
+    arcPaint.color = palette.track
+    canvas.drawArc(arcRect, 145f, 250f, false, arcPaint)
+
+    val clamped = if (connected) pct.coerceIn(0, 100) else 0
+    if (connected && clamped > 0) {
+        arcPaint.color = when {
+            clamped < 15 -> Color(OGX_ARC_RED).toArgb()
+            clamped < 25 -> Color(OGX_ARC_AMBER).toArgb()
+            else -> Color(OGX_ARC_GREEN).toArgb()
+        }
+        canvas.drawArc(arcRect, 145f, 250f * (clamped / 100f), false, arcPaint)
+    }
+
+    val glyphColor = if (connected) palette.budGlyph else Color(OGX_DISCONNECTED_GLYPH).toArgb()
+    when (kind) {
+        ArcKind.Left, ArcKind.Right -> drawBudGlyph(canvas, s, kind, glyphColor, palette.widgetBg)
+        ArcKind.Case -> drawCaseGlyph(canvas, s, connected, charging, palette)
+    }
+
+    if (connected && charging) {
+        drawChargingBolt(canvas, s, palette.widgetBg)
+    }
+    return bitmap
+}
+
+private fun drawBudGlyph(canvas: Canvas, s: Float, kind: ArcKind, color: Int, widgetBg: Int) {
+    val left = kind == ArcKind.Left
+    canvas.save()
+    canvas.translate((if (left) 23.2f else 24.8f) * s, 24.6f * s)
+    canvas.rotate(if (left) -14f else 14f)
+
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = color
+    }
+    canvas.drawOval(RectF(-4.6f * s, -6.7f * s, 4.6f * s, 4.3f * s), fill)
+    val stemDx = if (left) 1.6f else -1.6f
+    canvas.drawOval(
+        RectF((stemDx - 2.7f) * s, (4.2f - 2.2f) * s, (stemDx + 2.7f) * s, (4.2f + 2.2f) * s),
+        fill,
+    )
+    val holePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = withAlpha(widgetBg, 0.55f)
+    }
+    val holeX = if (left) -1.3f else 1.3f
+    canvas.drawCircle(holeX * s, -2.2f * s, 1.2f * s, holePaint)
+    canvas.restore()
+}
+
+private fun drawCaseGlyph(
+    canvas: Canvas,
+    s: Float,
+    connected: Boolean,
+    charging: Boolean,
+    palette: CanvasPalette,
+) {
+    val color = if (connected) palette.caseStroke else Color(OGX_DISCONNECTED_GLYPH).toArgb()
+    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.9f * s
+        this.color = color
+    }
+    canvas.drawRoundRect(
+        RectF(16.2f * s, 19.4f * s, 31.8f * s, 28.8f * s),
+        4.1f * s,
+        4.1f * s,
+        stroke,
+    )
+    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.3f * s
+        this.color = color
+    }
+    canvas.drawLine(16.8f * s, 23.3f * s, 31.2f * s, 23.3f * s, line)
+    val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        this.color = if (connected && charging) Color(OGX_ARC_GREEN).toArgb() else color
+    }
+    canvas.drawCircle(24f * s, 25.8f * s, 1f * s, dot)
+}
+
+private fun drawChargingBolt(canvas: Canvas, s: Float, widgetBg: Int) {
+    val path = Path().apply {
+        moveTo(31.7f * s, 14.8f * s)
+        lineTo(28.3f * s, 20.4f * s)
+        lineTo(30.7f * s, 20.4f * s)
+        lineTo(29.7f * s, 24.4f * s)
+        lineTo(33.1f * s, 18.8f * s)
+        lineTo(30.7f * s, 18.8f * s)
+        close()
+    }
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color(OGX_ARC_GREEN).toArgb()
+    }
+    canvas.drawPath(path, fill)
+    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 0.65f * s
+        color = widgetBg
+    }
+    canvas.drawPath(path, stroke)
+}
+
+private fun renderTwinBudsBitmap(widthPx: Int, heightPx: Int, night: Boolean): Bitmap {
+    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val scale = min(widthPx / 116f, heightPx / 68f)
+    val offsetX = (widthPx - 116f * scale) / 2f
+    val offsetY = (heightPx - 68f * scale) / 2f
+    canvas.save()
+    canvas.translate(offsetX, offsetY)
+    canvas.scale(scale, scale)
+
+    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = withAlpha(Color(0xFF000000).toArgb(), 0.42f)
+    }
+    canvas.drawOval(RectF(17f, 56.2f, 53f, 63.8f), shadow)
+    canvas.drawOval(RectF(63f, 56.2f, 99f, 63.8f), shadow)
+
+    drawGlossyBud(canvas, 34f, 34f, -14f, left = true, night = night)
+    drawGlossyBud(canvas, 82f, 34f, 14f, left = false, night = night)
+    canvas.restore()
+    return bitmap
+}
+
+private fun drawGlossyBud(canvas: Canvas, cx: Float, cy: Float, rotation: Float, left: Boolean, night: Boolean) {
+    canvas.save()
+    canvas.translate(cx, cy)
+    canvas.rotate(rotation)
+
+    val bodyCx = if (left) -2f else 2f
+    val bodyRect = RectF(bodyCx - 16.5f, -22f, bodyCx + 16.5f, 18f)
+    if (night) {
+        val auraRect = RectF(bodyRect.left - 5.5f, bodyRect.top - 5f, bodyRect.right + 5.5f, bodyRect.bottom + 5f)
+        val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = RadialGradient(
+                bodyRect.centerX(),
+                bodyRect.centerY(),
+                bodyRect.width() * 0.9f,
+                intArrayOf(
+                    withAlpha(Color(0xFF9FC4E4).toArgb(), 0.24f),
+                    withAlpha(Color(0xFF9FC4E4).toArgb(), 0f),
+                ),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawOval(auraRect, auraPaint)
+    }
+
+    val stemCx = if (left) 12f else -12f
+    val stemRect = RectF(stemCx - 8.5f, 4f, stemCx + 8.5f, 16f)
+    val stemFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color(0xFF171E24).toArgb()
+    }
+    canvas.drawOval(stemRect, stemFill)
+    val stemStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.1f
+        color = withAlpha(Color(0xFFC9D8E4).toArgb(), 0.55f)
+    }
+    canvas.drawOval(stemRect, stemStroke)
+
+    val bodyFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        shader = RadialGradient(
+            bodyRect.left + bodyRect.width() * (if (left) 0.35f else 0.65f),
+            bodyRect.top + bodyRect.height() * 0.28f,
+            bodyRect.width() * 0.72f,
+            intArrayOf(
+                Color(0xFF5F6F7B).toArgb(),
+                Color(0xFF26313A).toArgb(),
+                Color(0xFF0D1115).toArgb(),
+            ),
+            floatArrayOf(0f, 0.44f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawOval(bodyRect, bodyFill)
+    val bodyStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.3f
+        color = withAlpha(Color(0xFFC9D8E4).toArgb(), 0.72f)
+    }
+    canvas.drawOval(bodyRect, bodyStroke)
+
+    val rimCx = if (left) -5.5f else 5.5f
+    val rimRect = RectF(rimCx - 11f, -19.5f, rimCx + 11f, 7.5f)
+    val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.4f
+        shader = LinearGradient(
+            rimRect.left,
+            rimRect.top,
+            rimRect.right,
+            rimRect.bottom,
+            intArrayOf(
+                withAlpha(Color(0xFFFFFFFF).toArgb(), 0.78f),
+                withAlpha(Color(0xFFFFFFFF).toArgb(), 0.20f),
+                0x00FFFFFF,
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawOval(rimRect, rimPaint)
+
+    val highlightCx = if (left) -7f else 7f
+    canvas.save()
+    canvas.rotate(if (left) -18f else 18f, highlightCx, -9f)
+    val highlight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = withAlpha(Color(0xFFFFFFFF).toArgb(), 0.30f)
+    }
+    canvas.drawOval(RectF(highlightCx - 4.5f, -16f, highlightCx + 4.5f, -2f), highlight)
+    canvas.restore()
+
+    canvas.restore()
 }

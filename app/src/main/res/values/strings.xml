@@ -1,13 +1,20 @@
 <resources>
     <string name="app_name">OpenGXBuds</string>
     <string name="widget_name">Earbuds controls</string>
-    <string name="widget_name_samsung">Earbuds controls (One UI)</string>
-    <string name="widget_settings_label">Settings</string>
-    <string name="widget_case">Case</string>
-    <string name="widget_case_closed">Case Closed</string>
-    <string name="widget_tap_connect">Tap to connect</string>
-    <string name="widget_tap_pair">Tap to pair</string>
-    <string name="widget_idle">Idle</string>
+    <string name="widget_ogx_left">Left</string>
+    <string name="widget_ogx_right">Right</string>
+    <string name="widget_ogx_case">Case</string>
+    <string name="widget_ogx_left_short">L</string>
+    <string name="widget_ogx_right_short">R</string>
+    <string name="widget_ogx_case_short">C</string>
+    <string name="widget_ogx_off">Off</string>
+    <string name="widget_ogx_off_short">Off</string>
+    <string name="widget_ogx_ambient">Ambient</string>
+    <string name="widget_ogx_ambient_short">Amb</string>
+    <string name="widget_ogx_anc">ANC</string>
+    <string name="widget_ogx_anc_short">ANC</string>
+    <string name="widget_ogx_connected">Connected · Active</string>
+    <string name="widget_ogx_disconnected">Disconnected</string>
     <string name="welcome_title">Welcome to OpenGXBuds</string>
     <string name="welcome_desc">Connect and manage your Galaxy Buds with a modern, native experience.</string>
     <string name="get_started">Get Started</string>
