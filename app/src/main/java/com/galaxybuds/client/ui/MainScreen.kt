@@ -300,8 +300,12 @@ fun MainScreen(viewModel: DeviceViewModel = viewModel()) {
             AdvancedFeaturesScreen(
                 onBack = { navigator.goBack() },
                 onNotificationsClick = { navigator.navigate(NavRoute.Notifications) },
+                onLabsClick = { navigator.navigate(NavRoute.Labs) },
                 viewModel = viewModel
             )
+        }
+        entry<NavRoute.Labs>(metadata = ListDetailSceneStrategy.detailPane()) {
+            LabsScreen(onBack = { navigator.goBack() }, viewModel = viewModel)
         }
         entry<NavRoute.Notifications>(metadata = ListDetailSceneStrategy.detailPane()) {
             NotificationSettingsScreen(onBack = { navigator.goBack() })

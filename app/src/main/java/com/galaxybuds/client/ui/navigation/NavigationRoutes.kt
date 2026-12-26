@@ -12,6 +12,7 @@ sealed interface NavRoute : NavKey {
     @Serializable data object Equalizer : NavRoute
     @Serializable data object Touch : NavRoute
     @Serializable data object Advanced : NavRoute
+    @Serializable data object Labs : NavRoute
     @Serializable data object Notifications : NavRoute
     @Serializable data object FindMyBuds : NavRoute
     @Serializable data object FitTest : NavRoute
