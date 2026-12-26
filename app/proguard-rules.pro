@@ -30,6 +30,11 @@
 # Bluetooth standard rules
 -keep class android.bluetooth.** { *; }
 
+# Glance constructs ActionCallbacks reflectively with a no-argument constructor.
+-keep class * implements androidx.glance.appwidget.action.ActionCallback {
+    public <init>();
+}
+
 # Compose 1.14 reads these flag holders through their fields, and R8 (full mode)
 # strips the classes as unused: the result is a NoClassDefFoundError for
 # ComposeUiFlags on the first pointer event, which is exactly what shipped in

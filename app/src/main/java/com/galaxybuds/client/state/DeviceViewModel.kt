@@ -58,6 +58,7 @@ import com.galaxybuds.client.model.database.HistoryRecord
 import com.galaxybuds.client.model.CustomAction
 import com.galaxybuds.client.model.CustomActionStore
 import com.galaxybuds.client.service.BudsConnectionService
+import com.galaxybuds.client.widget.EarbudsWidgetUpdater
 
 import com.galaxybuds.client.device.Features
 import com.galaxybuds.client.device.PlatformCapabilities
@@ -733,6 +734,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     is BluetoothManager.Event.Connected -> {
                         gamingReportSent = false
                         _uiState.value = _uiState.value.copy(connected = true, connecting = false, error = null)
+                        EarbudsWidgetUpdater.requestUpdate(getApplication())
                         
                         // The socket is up before the earbuds are listening. They
                         // used to get a second to settle; sending immediately made
@@ -778,6 +780,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                             isRightMuted = false,
                             fitTestActive = false
                         )
+                        EarbudsWidgetUpdater.requestUpdate(getApplication())
                     }
                     is BluetoothManager.Event.Error -> {
                         // Not every error means the link is down: a malformed
@@ -899,6 +902,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             _uiState.value = newState
+            EarbudsWidgetUpdater.requestUpdate(getApplication())
             recordHistory(event)
         }
     }
@@ -1008,6 +1012,11 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                     candidate["ambCustVoiceBoost"] = event.customizeConversationBoost.toString()
                     candidate["ambCustNoiseRedLevel"] = event.customizeNoiseReductionLevel.toString()
                     candidate["gamingMode"] = event.adjustSoundSync.toString()
+                    candidate["caseCharging"] = event.isCaseCharging.toString()
+                    candidate["caseClosed"] = (
+                        event.placementL == PlacementState.ClosedCase ||
+                            event.placementR == PlacementState.ClosedCase
+                        ).toString()
                     event.touchpadOptionL?.let { candidate["touchL"] = it.name }
                     event.touchpadOptionR?.let { candidate["touchR"] = it.name }
                     candidate["tapOn"] = event.singleTapOn.toString()
@@ -1024,6 +1033,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             _uiState.value = newState
+            EarbudsWidgetUpdater.requestUpdate(getApplication())
             if (event.adjustSoundSync) {
                 if (PlatformCapabilities.supportsGamingMode(detectedModel)) {
                     if (!gamingReportSent) sendGameModeState(true)
@@ -1232,6 +1242,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         if (addr != null) {
             PreferencesStore.setDeviceCache(addr, "ncMode", mode.ordinal.toString())
         }
+        EarbudsWidgetUpdater.requestUpdate(getApplication())
     }
 
     fun setEqualizer(enabled: Boolean, preset: Int) {
