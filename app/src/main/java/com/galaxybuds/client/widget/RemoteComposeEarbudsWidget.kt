@@ -50,7 +50,6 @@ import androidx.compose.remote.creation.compose.modifier.size
 import androidx.compose.remote.creation.compose.modifier.width
 import androidx.compose.remote.creation.compose.shapes.RemoteRoundedCornerShape
 import androidx.compose.remote.creation.compose.state.MutableRemoteInt
-import androidx.compose.remote.creation.compose.state.RemoteBoolean
 import androidx.compose.remote.creation.compose.state.RemoteColor
 import androidx.compose.remote.creation.compose.state.RemoteFloat
 import androidx.compose.remote.creation.compose.state.RemotePaint
@@ -74,7 +73,6 @@ import androidx.compose.remote.creation.compose.text.RemoteTextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnitType
 import androidx.glance.appwidget.AppWidgetId
 import androidx.glance.appwidget.state.updateAppWidgetState
@@ -280,9 +278,12 @@ internal object ExperimentalWidgetRenderer {
         val metrics = context.resources.displayMetrics
         val widthPx = (widthDp * metrics.density).roundToInt().coerceAtLeast(1)
         val heightPx = (heightDp * metrics.density).roundToInt().coerceAtLeast(1)
+        val fontScale = context.resources.configuration.fontScale.coerceIn(0.85f, 1.3f)
         val displayInfo = RemoteCreationDisplayInfo(
-            context = context,
-            size = IntSize(widthPx, heightPx),
+            width = widthPx,
+            height = heightPx,
+            densityDpi = metrics.densityDpi,
+            fontScale = fontScale,
         )
         // alpha26's predefined WIDGETS_V6/WIDGETS_V7 profile factories construct
         // writers without the RemoteWriterEvents callback, so rememberPendingIntentAction
@@ -308,6 +309,7 @@ internal object ExperimentalWidgetRenderer {
                 spec = spec,
                 scale = scale,
                 previousPcts = previousPcts,
+                fontScale = fontScale,
             )
         }
         if (captured.bytes.isEmpty()) {
@@ -387,8 +389,8 @@ private val RtBorderDark = Color(0x17FFFFFF).rc
 private val RtBorderLight = Color(0x1A0B1929).rc
 private val RtTileBgDark = Color(0xFF181D21).rc
 private val RtTileBgLight = Color(0xFFE3EAF1).rc
-private val RtTileBgDimDark = Color(0x85181D21).rc
-private val RtTileBgDimLight = Color(0x85E3EAF1).rc
+private val RtTileBgDimDark = Color(0xFF14191C).rc
+private val RtTileBgDimLight = Color(0xFFEAEFF5).rc
 private val RtTileIconDark = Color(0xFFCDD6DD).rc
 private val RtTileIconLight = Color(0xFF2B3A48).rc
 private val RtTileIconDimDark = Color(0x85CDD6DD).rc
@@ -421,10 +423,6 @@ private val RtBudOutlineSoft = Color(0x8CC9D8E4).rc
 private val RtBudRimHighlight = Color(0x99FFFFFF).rc
 private val RtBudHighlight = Color(0x66FFFFFF).rc
 private val RtBudAura = Color(0x1FA4C8EC).rc
-private val RtWhite16 = Color(0x29FFFFFF).rc
-private val RtWhite17 = Color(0x2BFFFFFF).rc
-private val RtWhite20 = Color(0x33FFFFFF).rc
-private val RtWhite32 = Color(0x52FFFFFF).rc
 private val RtShadow = Color(0x6B000000).rc
 private val RtHoleMuted = Color(0x8C101417).rc
 private val RtHoleMutedLight = Color(0x8CF2F6FA).rc
@@ -539,7 +537,6 @@ private data class WidgetArcSeed(
     val connected: Boolean?,
 )
 
-private fun sweepForPct(pct: Int): Float = 250f * pct.coerceIn(0, 100) / 100f
 
 private fun remoteColorLerp(from: RemoteColor, to: RemoteColor, t: RemoteFloat): RemoteColor =
     from.copy(
@@ -562,6 +559,7 @@ private data class RemoteWidgetAnimations(
     val pressedSlot: MutableRemoteInt,
     val previousMode: TileMode?,
     val ambientClockSeconds: Float,
+    val fontScale: Float,
 )
 
 @SuppressLint("RestrictedApi")
@@ -575,6 +573,7 @@ private fun RemoteComposeEarbudsContent(
     spec: OgxSpec,
     scale: Float,
     previousPcts: WidgetArcSeed,
+    fontScale: Float,
 ) {
     val palette = paletteFor(night)
     val connected = snapshot.connected
@@ -596,6 +595,7 @@ private fun RemoteComposeEarbudsContent(
         pressedSlot = pressedSlot,
         previousPcts = previousPcts,
         currentMode = currentTileMode,
+        fontScale = fontScale,
     )
     val shape = RemoteRoundedCornerShape((spec.radius * scale).rdp)
     var rootModifier = RemoteModifier.fillMaxSize()
@@ -612,7 +612,8 @@ private fun RemoteComposeEarbudsContent(
         when (spec) {
             COMPACT_2X1 -> RemoteCompact2x1(
                 widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
-                animations, openAppAction,
+                wasConnected = previousPcts.connected == true,
+                animations = animations, openAppAction = openAppAction,
             )
             STRIP_3X1 -> RemoteStrip3x1(
                 widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
@@ -648,6 +649,7 @@ private fun remoteAnimationsForBranch(
     pressedSlot: MutableRemoteInt,
     previousPcts: WidgetArcSeed,
     currentMode: TileMode,
+    fontScale: Float,
 ): RemoteWidgetAnimations {
     val connectionDuration = 0.30f
     val levelDuration = 0.45f
@@ -671,7 +673,7 @@ private fun remoteAnimationsForBranch(
 
     fun levelFor(pct: Int, previousPct: Int?): RemoteFloat {
         val target = pct.coerceIn(0, 100) / 100f
-        val initial = previousPct?.coerceIn(0, 100)?.div(100f) ?: 0f
+        val initial = previousPct?.coerceIn(0, 100)?.div(100f) ?: target
         return animateRemoteFloat(target.rf, levelDuration, CURVE_DECELERATE, null, initial, Float.NaN)
     }
 
@@ -687,7 +689,7 @@ private fun remoteAnimationsForBranch(
         pressDuration, CURVE_DECELERATE, null, 1f, Float.NaN,
     )
 
-    val highlightStartsVisible = previousMode == currentMode
+    val highlightStartsVisible = previousMode == currentMode || isReconnecting
 
     return RemoteWidgetAnimations(
         leftLevel = levelFor(snapshot.leftPct, previousPcts.leftPct),
@@ -706,7 +708,8 @@ private fun remoteAnimationsForBranch(
         pressAnc = pressScale(2),
         pressedSlot = pressedSlot,
         previousMode = previousMode,
-        ambientClockSeconds = 864000f,
+        ambientClockSeconds = 300f,
+        fontScale = fontScale,
     )
 }
 
@@ -737,6 +740,7 @@ private fun RemoteCompact2x1(
     s: Float,
     connected: Boolean,
     currentMode: TileMode,
+    wasConnected: Boolean,
     animations: RemoteWidgetAnimations,
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
@@ -744,13 +748,21 @@ private fun RemoteCompact2x1(
     val colorLevel = if (snapshot.inCase) 0f.rf else animations.connectionLevel
     val shape = RemoteRoundedCornerShape((16f * s).rdp)
     val pillBaseBg = remoteColorLerp(palette.tileBgDim, palette.tileBg, colorLevel)
-    val pillBg = remoteColorLerp(palette.tileBgDim, palette.activeTileBg, colorLevel)
+    val pillBg = remoteColorLerp(
+        pillBaseBg,
+        palette.activeTileBg,
+        animations.highlightAlpha * colorLevel,
+    )
     val pillFgIcon = remoteColorLerp(
         palette.tileIconDim,
         palette.activeTileIcon,
         animations.highlightAlpha * colorLevel,
     )
-    val pillFgText = remoteColorLerp(palette.tileIconDim, palette.activeTileIcon, colorLevel)
+    val pillFgText = remoteColorLerp(
+        palette.tileIconDim,
+        palette.activeTileIcon,
+        animations.highlightAlpha * colorLevel,
+    )
     val pressScale = animations.let {
         when (currentMode) {
             TileMode.Off -> it.pressOff
@@ -761,6 +773,7 @@ private fun RemoteCompact2x1(
     var pillModifier = RemoteModifier
         .width((76f * s).rdp)
         .height((54f * s).rdp)
+        .scale(pressScale)
         .clip(shape)
         .background(pillBaseBg)
     if (controlsEnabled) {
@@ -797,7 +810,7 @@ private fun RemoteCompact2x1(
                 labelColor = palette.textPrimary,
                 topGap = 2f * s,
                 width = 36f * s,
-                level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
             )
             RemoteBox(RemoteModifier.width((6f * s).rdp).height((1f * s).rdp))
             RemoteArcColumn(
@@ -813,7 +826,7 @@ private fun RemoteCompact2x1(
                 labelColor = palette.textPrimary,
                 topGap = 2f * s,
                 width = 36f * s,
-                level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
             )
         }
         RemoteBox(
@@ -823,7 +836,7 @@ private fun RemoteCompact2x1(
             RemoteBox(RemoteModifier.width((1f * s).rdp).height((38f * s).rdp).background(palette.divider))
         }
         RemoteBox(modifier = pillModifier, contentAlignment = RemoteAlignment.Center) {
-            if (controlsEnabled) {
+            if (!snapshot.inCase && (connected || wasConnected)) {
                 RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
                     val highlightPaint = RemotePaint().apply {
                         style = RemotePaintingStyle.Fill
@@ -837,7 +850,6 @@ private fun RemoteCompact2x1(
                 }
             }
             RemoteColumn(
-                modifier = RemoteModifier.scale(pressScale),
                 horizontalAlignment = RemoteAlignment.CenterHorizontally,
                 verticalArrangement = RemoteArrangement.Center,
             ) {
@@ -891,7 +903,7 @@ private fun RemoteStrip3x1(
                 connected = connected, palette = palette, arcSize = 30f * s, stroke = 3.9f,
                 labelConnected = pctText(snapshot.leftPct, true), labelDisconnected = pctText(snapshot.leftPct, false), labelSize = 9.5f * s,
                 labelColor = palette.textPrimary,
-                topGap = 2f * s, width = 32f * s, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                topGap = 2f * s, width = 32f * s, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
             )
             RemoteBox(RemoteModifier.width((2f * s).rdp).height((1f * s).rdp))
             RemoteArcColumn(
@@ -899,7 +911,7 @@ private fun RemoteStrip3x1(
                 connected = connected, palette = palette, arcSize = 30f * s, stroke = 3.9f,
                 labelConnected = pctText(snapshot.rightPct, true), labelDisconnected = pctText(snapshot.rightPct, false), labelSize = 9.5f * s,
                 labelColor = palette.textPrimary,
-                topGap = 2f * s, width = 32f * s, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                topGap = 2f * s, width = 32f * s, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
             )
             RemoteBox(RemoteModifier.width((2f * s).rdp).height((1f * s).rdp))
             RemoteArcColumn(
@@ -907,7 +919,7 @@ private fun RemoteStrip3x1(
                 connected = connected, palette = palette, arcSize = 30f * s, stroke = 3.9f,
                 labelConnected = pctText(snapshot.casePct, true), labelDisconnected = pctText(snapshot.casePct, false), labelSize = 9.5f * s,
                 labelColor = palette.textPrimary,
-                topGap = 2f * s, width = 32f * s, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                topGap = 2f * s, width = 32f * s, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
             )
         }
         RemoteBox(
@@ -971,7 +983,7 @@ private fun RemoteBar4x1(
                     connected = connected, palette = palette, arcSize = 36f * s, stroke = 3.9f,
                     labelConnected = pctText(snapshot.leftPct, true), labelDisconnected = pctText(snapshot.leftPct, false), labelSize = 9.5f * s,
                     labelColor = palette.textPrimary,
-                    topGap = 2f * s, width = 36f * s, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    topGap = 2f * s, width = 36f * s, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
                 RemoteBox(RemoteModifier.width((5f * s).rdp).height((1f * s).rdp))
                 RemoteArcColumn(
@@ -979,7 +991,7 @@ private fun RemoteBar4x1(
                     connected = connected, palette = palette, arcSize = 36f * s, stroke = 3.9f,
                     labelConnected = pctText(snapshot.rightPct, true), labelDisconnected = pctText(snapshot.rightPct, false), labelSize = 9.5f * s,
                     labelColor = palette.textPrimary,
-                    topGap = 2f * s, width = 36f * s, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    topGap = 2f * s, width = 36f * s, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
                 RemoteBox(RemoteModifier.width((5f * s).rdp).height((1f * s).rdp))
                 RemoteArcColumn(
@@ -987,7 +999,7 @@ private fun RemoteBar4x1(
                     connected = connected, palette = palette, arcSize = 36f * s, stroke = 3.9f,
                     labelConnected = pctText(snapshot.casePct, true), labelDisconnected = pctText(snapshot.casePct, false), labelSize = 9.5f * s,
                     labelColor = palette.textPrimary,
-                    topGap = 2f * s, width = 36f * s, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    topGap = 2f * s, width = 36f * s, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
             }
         }
@@ -1035,7 +1047,10 @@ private fun RemoteSquare2x2(
         modifier = RemoteModifier.fillMaxSize().padding((12f * s).rdp),
     ) {
         RemoteRow(
-            modifier = RemoteModifier.height((22f * s).rdp).fillMaxWidth().openAppOnTap(connected, openAppAction, palette.bg),
+            modifier = RemoteModifier
+                .height((22f * s * animations.fontScale.coerceAtLeast(1f)).rdp)
+                .fillMaxWidth()
+                .openAppOnTap(connected, openAppAction, palette.bg),
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteTwinBuds(sizeWidth = 22f * s, sizeHeight = 16f * s, night = palette.night)
@@ -1064,7 +1079,7 @@ private fun RemoteSquare2x2(
                 labelDisconnected = pctText(snapshot.leftPct, false),
                 labelSize = 9.5f * s, labelColor = palette.textPrimary,
                 topGap = 2f * s, width = 46f * s,
-                level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
             )
             RemoteBox(RemoteModifier.weight(1f.rf))
             RemoteArcColumn(
@@ -1074,7 +1089,7 @@ private fun RemoteSquare2x2(
                 labelDisconnected = pctText(snapshot.rightPct, false),
                 labelSize = 9.5f * s, labelColor = palette.textPrimary,
                 topGap = 2f * s, width = 46f * s,
-                level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
             )
             RemoteBox(RemoteModifier.weight(1f.rf))
             RemoteArcColumn(
@@ -1084,7 +1099,7 @@ private fun RemoteSquare2x2(
                 labelDisconnected = pctText(snapshot.casePct, false),
                 labelSize = 9.5f * s, labelColor = palette.textPrimary,
                 topGap = 2f * s, width = 46f * s,
-                level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
             )
         }
         RemoteBox(RemoteModifier.weight(1f.rf))
@@ -1168,7 +1183,7 @@ private fun RemoteHero4x2(
                     labelConnected = fullBatteryText(labels.leftFull, snapshot.leftPct, true), labelDisconnected = fullBatteryText(labels.leftFull, snapshot.leftPct, false),
                     labelSize = 9.5f * s, labelColor = palette.textMuted,
                     topGap = 3f * s,
-                    width = null, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    width = null, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
                 RemoteBox(RemoteModifier.width((10f * s).rdp).height((1f * s).rdp))
                 RemoteArcColumn(
@@ -1177,7 +1192,7 @@ private fun RemoteHero4x2(
                     labelConnected = fullBatteryText(labels.rightFull, snapshot.rightPct, true), labelDisconnected = fullBatteryText(labels.rightFull, snapshot.rightPct, false),
                     labelSize = 9.5f * s, labelColor = palette.textMuted,
                     topGap = 3f * s,
-                    width = null, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    width = null, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
                 RemoteBox(RemoteModifier.width((10f * s).rdp).height((1f * s).rdp))
                 RemoteArcColumn(
@@ -1186,7 +1201,7 @@ private fun RemoteHero4x2(
                     labelConnected = fullBatteryText(labels.caseFull, snapshot.casePct, true), labelDisconnected = fullBatteryText(labels.caseFull, snapshot.casePct, false),
                     labelSize = 9.5f * s, labelColor = palette.textMuted,
                     topGap = 3f * s,
-                    width = null, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    width = null, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
             }
         }
@@ -1274,7 +1289,7 @@ private fun RemoteSixByTwo(
                     labelConnected = fullBatteryText(labels.leftFull, snapshot.leftPct, true), labelDisconnected = fullBatteryText(labels.leftFull, snapshot.leftPct, false),
                     labelSize = 12f * s, labelColor = palette.textMuted,
                     topGap = 4f * s,
-                    width = null, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    width = null, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
                 RemoteBox(RemoteModifier.width((12f * s).rdp).height((1f * s).rdp))
                 RemoteArcColumn(
@@ -1283,7 +1298,7 @@ private fun RemoteSixByTwo(
                     labelConnected = fullBatteryText(labels.rightFull, snapshot.rightPct, true), labelDisconnected = fullBatteryText(labels.rightFull, snapshot.rightPct, false),
                     labelSize = 12f * s, labelColor = palette.textMuted,
                     topGap = 4f * s,
-                    width = null, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    width = null, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
                 RemoteBox(RemoteModifier.width((12f * s).rdp).height((1f * s).rdp))
                 RemoteArcColumn(
@@ -1292,7 +1307,7 @@ private fun RemoteSixByTwo(
                     labelConnected = fullBatteryText(labels.caseFull, snapshot.casePct, true), labelDisconnected = fullBatteryText(labels.caseFull, snapshot.casePct, false),
                     labelSize = 12f * s, labelColor = palette.textMuted,
                     topGap = 4f * s,
-                    width = null, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    width = null, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
             }
         }
@@ -1308,7 +1323,7 @@ private fun RemoteSixByTwo(
                 labels = labels,
                 palette = palette,
                 controlsEnabled = controlsEnabled,
-            inCase = snapshot.inCase,
+                inCase = snapshot.inCase,
                 useShort = false,
                 height = 54f * s,
                 radius = 17f * s,
@@ -1386,7 +1401,7 @@ private fun RemoteSixByThree(
                     labelConnected = fullBatteryText(labels.leftFull, snapshot.leftPct, true), labelDisconnected = fullBatteryText(labels.leftFull, snapshot.leftPct, false),
                     labelSize = 13f * s, labelColor = palette.textMuted,
                     topGap = 4f * s,
-                    width = null, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    width = null, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
             }
             RemoteBox(
@@ -1399,7 +1414,7 @@ private fun RemoteSixByThree(
                     labelConnected = fullBatteryText(labels.rightFull, snapshot.rightPct, true), labelDisconnected = fullBatteryText(labels.rightFull, snapshot.rightPct, false),
                     labelSize = 13f * s, labelColor = palette.textMuted,
                     topGap = 4f * s,
-                    width = null, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    width = null, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
             }
             RemoteBox(
@@ -1412,7 +1427,7 @@ private fun RemoteSixByThree(
                     labelConnected = fullBatteryText(labels.caseFull, snapshot.casePct, true), labelDisconnected = fullBatteryText(labels.caseFull, snapshot.casePct, false),
                     labelSize = 13f * s, labelColor = palette.textMuted,
                     topGap = 4f * s,
-                    width = null, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds,
+                    width = null, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale,
                 )
             }
         }
@@ -1428,7 +1443,7 @@ private fun RemoteSixByThree(
                 labels = labels,
                 palette = palette,
                 controlsEnabled = controlsEnabled,
-            inCase = snapshot.inCase,
+                inCase = snapshot.inCase,
                 useShort = false,
                 height = 56f * s,
                 radius = 18f * s,
@@ -1468,6 +1483,7 @@ private fun RemoteModeTrack(
     val pillIndex = RemoteFloat(prevIdx.toFloat()) +
         progress * (currentIdx - prevIdx).toFloat()
     val colorLevel = if (inCase) 0f.rf else animations.connectionLevel
+    val labelFontScale = animations.fontScale.coerceAtMost(if (useShort) 1.15f else 1.08f)
     val animBaseBg = remoteColorLerp(palette.tileBgDim, palette.tileBg, colorLevel)
     val animInactiveColor = remoteColorLerp(palette.tileIconDim, palette.tileIcon, colorLevel)
     val activeColor = palette.activeTileIcon
@@ -1515,7 +1531,7 @@ private fun RemoteModeTrack(
             scale(pressScales[currentIdx], pivot = pillPivot) {
                 val pillPaint = RemotePaint().apply {
                     style = RemotePaintingStyle.Fill
-                    color = palette.activeTileBg.copy(alpha = animations.connectionLevel)
+                    color = palette.activeTileBg.copy(alpha = colorLevel)
                 }
                 drawRoundRect(
                     pillPaint,
@@ -1559,10 +1575,10 @@ private fun RemoteModeTrack(
                         val delta = pillIndex - RemoteFloat(idx.toFloat())
                         val distance = abs(delta)
                         val proximity = distance.isLessThan(1f.rf).select(1f.rf - distance, 0f.rf)
-                        val mix = proximity * animations.connectionLevel
+                        val mix = proximity * colorLevel
                         val targetFg = 0.55f.rf.isLessThan(mix).select(1f.rf, 0f.rf)
                         val color = remoteColorLerp(animInactiveColor, activeColor, targetFg)
-                        val cutout = remoteColorLerp(animBaseBg, palette.activeTileBg, targetFg)
+                        val cutout = remoteColorLerp(animBaseBg, palette.activeTileBg, mix)
                         val press = animations.let { pressScales[idx] }
                         scale(press, pivot = center) {
                             val iconPx = ch * (iconSize / height)
@@ -1576,7 +1592,7 @@ private fun RemoteModeTrack(
                             val textPaint = RemotePaint().apply {
                                 style = RemotePaintingStyle.Fill
                                 this.color = color
-                                textSize = ch * (labelSize / height)
+                                textSize = ch * (labelSize / height) * labelFontScale
                                 fontFeatureSettings = "tnum"
                             }
                             val label = if (useShort) shortLabel(tileMode, labels) else fullLabel(tileMode, labels)
@@ -1616,6 +1632,7 @@ private fun RemoteArcColumn(
     level: RemoteFloat,
     connectionLevel: RemoteFloat,
     clockDurationSeconds: Float,
+    fontScale: Float,
 ) {
     var modifier: RemoteModifier = RemoteModifier
     if (width != null) modifier = modifier.width(width.rdp)
@@ -1624,7 +1641,8 @@ private fun RemoteArcColumn(
         labelDisconnected.length,
         4,
     )
-    val boxWidthDp = width ?: (maxChars * labelSize * 0.68f)
+    val labelFontScale = fontScale.coerceAtMost(if (width != null) 1.15f else 1.12f)
+    val boxWidthDp = width ?: (maxChars * labelSize * 0.68f * labelFontScale)
     RemoteColumn(
         modifier = modifier,
         horizontalAlignment = RemoteAlignment.CenterHorizontally,
@@ -1646,11 +1664,11 @@ private fun RemoteArcColumn(
         RemoteCanvas(
             modifier = RemoteModifier
                 .width(boxWidthDp.rdp)
-                .height((labelSize * 1.42f).rdp),
+                .height((labelSize * 1.42f * labelFontScale).rdp),
         ) {
             val cw = remote.component.width
             val ch = remote.component.height
-            val textSizePx = cw * (labelSize / boxWidthDp)
+            val textSizePx = cw * (labelSize / boxWidthDp) * labelFontScale
             val connectedPaint = RemotePaint().apply {
                 style = RemotePaintingStyle.Fill
                 color = labelColor.copy(alpha = connectionLevel)
@@ -1857,7 +1875,7 @@ private fun RemoteStatusDot(
     RemoteCanvas(modifier = RemoteModifier.size(size.rdp)) {
         // A long-lived linear animation keeps the RemoteCompose player ticking
         // while connected so the ambient pulse actually advances.
-        val pulseDuration = clockDurationSeconds + 211f
+        val pulseDuration = clockDurationSeconds + 61f
         val clock = if (connected) {
             animateRemoteFloat(1f.rf, pulseDuration, CURVE_LINEAR, null, 0f, Float.NaN)
         } else {
@@ -2100,8 +2118,8 @@ private fun RemoteDrawScope.drawBatteryArc(
             size = arcSize,
         )
     }
-    if (charging) {
-        val glowDuration = clockDurationSeconds + kind.ordinal * 37f + 509f
+    if (charging && connected) {
+        val glowDuration = clockDurationSeconds + kind.ordinal * 17f + 109f
         val glowClock = animateRemoteFloat(1f.rf, glowDuration, CURVE_LINEAR, null, 0f, Float.NaN)
         val phase = (sin(glowClock * glowDuration * 2.1f) + 1f.rf) / 2f.rf
         val angleDeg = 145f.rf + sweepAngle * phase

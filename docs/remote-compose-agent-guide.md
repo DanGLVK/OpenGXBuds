@@ -133,7 +133,7 @@ valid package while the child still drives the player and its action IDs.
 | A remote document renders with the wrong width after resizing the widget | OneUI sends `onAppWidgetOptionsChanged` while its resize animation is still moving the host view; rendering immediately creates the player at an intermediate width | Debounce resize renders (~350ms) and cancel superseded jobs |
 | Widget stays blank after tapping a mode button, or jumps in a random direction | Local `RemoteAllStatesLayout` branch switching and action-index remapping | Fire only the pending broadcast, re-render a fresh document, and put the current mode in branch 0 |
 | Arcs/labels freeze after switching state branches | Lazy animation definitions land in the first captured branch; branches share animation cache keys | Create/evaluate all `animateRemoteFloat` nodes at the root before `RemoteAllStatesLayout`; give each branch slightly different durations |
-| Status dot / charging highlight never move | Plain `RemoteTimeVariables` expressions do not keep the player frame clock alive after one-shot animations settle | Tie the expression to a long-lived linear animation clock inside a `RemoteCanvas` |
+| Status dot / charging highlight never move | Plain `RemoteTimeVariables` expressions do not keep the player frame clock alive after one-shot animations settle | Tie the expression to a finite linear animation clock inside a `RemoteCanvas`; keep it short enough for float precision and to stop idle redraws |
 | Animated label colors/alpha do not tick | `RemoteText` does not reliably evaluate animated color alpha; modifier/background alpha animations are also unreliable | Draw animated text and paint in `RemoteCanvas` |
 | Large white flash/jank on tapping an open-app area | `RemoteModifier.clickable` always paints alpha26's hard-coded near-white ~1s ripple (`ClickModifierOperation`/`ClickModifierOperation2`), with no indication parameter | Keep `clickable` for semantics, but put a matching opaque background modifier immediately after it in the component's modifier chain so it overpaints the ripple before children draw (or avoid `clickable` only on touch paths proven to dispatch pending intents; `onTouchUp` alone did not trigger host pending intents in this API-6 setup) |
 | Pill covers icons/labels while sliding | Wrong z-order | Stack: bottom static slot backgrounds, middle sliding pill, top transparent clickable row with foreground canvases |
@@ -182,11 +182,13 @@ valid package while the child still drives the player and its action IDs.
   `fontFeatureSettings = "tnum"` for tabular numeric labels so percentages
   don't jitter.
 - For a continuous animation (breathing status dot, travelling charging
-  highlight), create a long-lived linear animation op in that canvas:
-  `animateRemoteFloat(1f.rf, 3600f, 4, null, 0f, Float.NaN)` (type `4` is
+  highlight), create a finite linear animation op in that canvas:
+  `animateRemoteFloat(1f.rf, 300f, 4, null, 0f, Float.NaN)` (type `4` is
   linear in this code; type `3` is ease-out). Drive `sin(...)` or a phase
   offset from that clock. Without an active animation op the release player
-  stops ticking after the entrance animations settle.
+  stops ticking after the entrance animations settle. Keep the clock short
+  (minutes, not days): long arguments lose float precision and keep the player
+  redrawing indefinitely.
 - Connect everything to the same float when it should move together. A single
   300ms ease-out `connectionLevel` can drive arc sweep, percentage/label
   crossfade, dot alpha, highlight dimming, and mode-pill opacity. This avoids

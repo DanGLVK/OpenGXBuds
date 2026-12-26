@@ -114,9 +114,13 @@ No Wear OS widget library or Wear widget classes are used.
   without sliding, lagging, or overlaying foreground content. Press scale (~96%)
   and ripple sit on the top click targets. RemoteText cannot evaluate animated
   color alpha reliably, so icons/labels/battery readouts are drawn in RemoteCanvas
-  (labels use drawAnchoredText with fontFeatureSettings="tnum"). A long-lived
+  (labels use drawAnchoredText with fontFeatureSettings="tnum"). Canvas labels
+  apply a clamped capture-time system fontScale (dense labels capped at
+  1.08-1.15) and expand their label box height; RemoteText uses the clamped
+  fontScale passed in RemoteCreationDisplayInfo. A short finite
   linear animation clock in the dot/charging canvases keeps the player ticking
-  for the breathing dot pulse and travelling charge highlight.
+  for the breathing dot pulse and travelling charge highlight while avoiding
+  float precision loss and idle redraws.
 - Connected/disconnected changes use one 300ms ease-out connection float
   driving every surface: battery arcs bind normalized animated levels times the
   connection float to their sweep angles (radial fill/drain), canvas battery
