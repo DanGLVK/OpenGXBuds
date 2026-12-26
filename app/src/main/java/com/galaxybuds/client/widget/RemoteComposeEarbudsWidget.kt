@@ -398,26 +398,26 @@ internal object ExperimentalWidgetRenderer {
 // ---------------------------------------------------------------------------
 // Remote palette / tokens (dark OpenGX + light Material You)
 // ---------------------------------------------------------------------------
-private val RtBgDark = Color(0xFF101417).rc
-private val RtBgLight = Color(0xFFF2F6FA).rc
-private val RtBorderDark = Color(0x17FFFFFF).rc
-private val RtBorderLight = Color(0x1A0B1929).rc
-private val RtTileBgDark = Color(0xFF181D21).rc
-private val RtTileBgLight = Color(0xFFE3EAF1).rc
-private val RtTileBgDimDark = Color(0xFF14191C).rc
-private val RtTileBgDimLight = Color(0xFFEAEFF5).rc
-private val RtTileIconDark = Color(0xFFCDD6DD).rc
+private val RtBgDark = Color(0xFF12161B).rc
+private val RtBgLight = Color(0xFFF5F8FB).rc
+private val RtBorderDark = Color(0x1EFFFFFF).rc
+private val RtBorderLight = Color(0x140B1929).rc
+private val RtTileBgDark = Color(0xFF0B0E11).rc
+private val RtTileBgLight = Color(0xFFE4EBF2).rc
+private val RtTileBgDimDark = Color(0xFF0E1216).rc
+private val RtTileBgDimLight = Color(0xFFECF1F6).rc
+private val RtTileIconDark = Color(0xFFD2DBE2).rc
 private val RtTileIconLight = Color(0xFF2B3A48).rc
-private val RtTileIconDimDark = Color(0x85CDD6DD).rc
-private val RtTileIconDimLight = Color(0x852B3A48).rc
-private val RtActiveTileBg = Color(0xFFA4C8EC).rc
+private val RtTileIconDimDark = Color(0x75D2DBE2).rc
+private val RtTileIconDimLight = Color(0x752B3A48).rc
+private val RtActiveTileBg = Color(0xFFA8CCF0).rc
 private val RtActiveTileIcon = Color(0xFF0B1929).rc
-private val RtDividerDark = Color(0x17FFFFFF).rc
-private val RtDividerLight = Color(0x1F0B1929).rc
-private val RtTextDark = Color(0xFFE6ECEF).rc
-private val RtTextLight = Color(0xFF0E1720).rc
-private val RtMutedDark = Color(0xFF99A5AE).rc
-private val RtMutedLight = Color(0xFF516170).rc
+private val RtDividerDark = Color(0x14FFFFFF).rc
+private val RtDividerLight = Color(0x140B1929).rc
+private val RtTextDark = Color(0xFFEDF2F6).rc
+private val RtTextLight = Color(0xFF0F1822).rc
+private val RtMutedDark = Color(0xFF94A1AC).rc
+private val RtMutedLight = Color(0xFF536372).rc
 private val RtStatusOn = Color(0xFF42D360).rc
 private val RtStatusOff = Color(0xFF64717A).rc
 private val RtTrackDark = Color(0xFF262E34).rc
@@ -541,7 +541,6 @@ private enum class TileMode(val stateIndex: Int, val appNoiseMode: NoiseControlM
 private enum class RemoteArcKind { Left, Right, Case }
 
 // alpha26 animation curve ids passed to animateRemoteFloat.
-private const val CURVE_STANDARD = 1
 private const val CURVE_DECELERATE = 3
 private const val CURVE_LINEAR = 4
 
@@ -702,8 +701,8 @@ private fun remoteAnimationsForBranch(
 ): RemoteWidgetAnimations {
     val connectionDuration = 0.30f
     val levelDuration = 0.45f
-    val selectionDuration = 0.26f
-    val pressDuration = 0.12f
+    val selectionDuration = 0.28f
+    val pressDuration = 0.11f
     val highlightDuration = 0.28f
 
     val previousModeNoise = previousPcts.noiseMode
@@ -745,11 +744,11 @@ private fun remoteAnimationsForBranch(
     val selectionInitial = if (previousMode == currentMode || isReconnecting) 1f else 0f
     val selectionProgress = animateRemoteFloat(
         1f.rf,
-        selectionDuration, CURVE_LINEAR, null, selectionInitial, Float.NaN,
+        selectionDuration, CURVE_DECELERATE, null, selectionInitial, Float.NaN,
     )
 
     fun pressScale(slotIndex: Int): RemoteFloat = animateRemoteFloat(
-        pressedSlot.isEqualTo(slotIndex.ri).select(0.96f.rf, 1f.rf),
+        pressedSlot.isEqualTo(slotIndex.ri).select(0.95f.rf, 1f.rf),
         pressDuration, CURVE_DECELERATE, null, 1f, Float.NaN,
     )
 
@@ -766,7 +765,7 @@ private fun remoteAnimationsForBranch(
         selectionProgress = selectionProgress,
         highlightAlpha = animateRemoteFloat(
             1f.rf,
-            highlightDuration, CURVE_STANDARD, null,
+            highlightDuration, CURVE_DECELERATE, null,
             if (highlightStartsVisible) 1f else 0.55f,
             Float.NaN,
         ),
@@ -891,22 +890,25 @@ private fun RemoteCompact2x1(
             )
         }
         RemoteBox(
-            modifier = RemoteModifier.width((10f * s).rdp).height((38f * s).rdp),
+            modifier = RemoteModifier.width((10f * s).rdp).height((34f * s).rdp),
             contentAlignment = RemoteAlignment.Center,
         ) {
-            RemoteBox(RemoteModifier.width((1f * s).rdp).height((38f * s).rdp).background(palette.divider))
+            RemoteBox(RemoteModifier.width((1f * s).rdp).height((34f * s).rdp).background(palette.divider))
         }
         RemoteBox(modifier = pillModifier, contentAlignment = RemoteAlignment.Center) {
             if (controlsEnabled || animations.controlsLeaving) {
                 RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
+                    val ch = remote.component.height
+                    val radiusPx = ch * (16f / 54f)
                     val highlightPaint = RemotePaint().apply {
                         style = RemotePaintingStyle.Fill
                         color = palette.activeTileBg.copy(alpha = animations.highlightAlpha * colorLevel)
                     }
-                    drawRect(
+                    drawRoundRect(
                         highlightPaint,
-                        RemoteOffset(0f.rf, 0f.rf),
-                        RemoteSize(remote.component.width, remote.component.height),
+                        topLeft = RemoteOffset(0f.rf, 0f.rf),
+                        size = RemoteSize(remote.component.width, ch),
+                        cornerRadius = RemoteCornerRadius(radiusPx, radiusPx),
                     )
                 }
             }
@@ -984,10 +986,10 @@ private fun RemoteStrip3x1(
             )
         }
         RemoteBox(
-            modifier = RemoteModifier.width((10f * s).rdp).height((38f * s).rdp),
+            modifier = RemoteModifier.width((10f * s).rdp).height((34f * s).rdp),
             contentAlignment = RemoteAlignment.Center,
         ) {
-            RemoteBox(RemoteModifier.width((1f * s).rdp).height((38f * s).rdp).background(palette.divider))
+            RemoteBox(RemoteModifier.width((1f * s).rdp).height((34f * s).rdp).background(palette.divider))
         }
         RemoteModeTrack(
             widgetId = widgetId,
@@ -996,11 +998,11 @@ private fun RemoteStrip3x1(
             palette = palette,
             controlsEnabled = controlsEnabled,
             useShort = true,
-            height = 52f * s,
-            radius = 14f * s,
+            height = 54f * s,
+            radius = 12f * s,
             iconSize = 18f * s,
             labelSize = 9f * s,
-            gap = 4f * s,
+            gap = 3f * s,
             animations = animations,
             modifier = RemoteModifier.width((152f * s).rdp),
         )
@@ -1064,10 +1066,10 @@ private fun RemoteBar4x1(
             }
         }
         RemoteBox(
-            modifier = RemoteModifier.width((12f * s).rdp).height((40f * s).rdp),
+            modifier = RemoteModifier.width((12f * s).rdp).height((36f * s).rdp),
             contentAlignment = RemoteAlignment.Center,
         ) {
-            RemoteBox(RemoteModifier.width((1f * s).rdp).height((40f * s).rdp).background(palette.divider))
+            RemoteBox(RemoteModifier.width((1f * s).rdp).height((36f * s).rdp).background(palette.divider))
         }
         RemoteModeTrack(
             widgetId = widgetId,
@@ -1076,11 +1078,11 @@ private fun RemoteBar4x1(
             palette = palette,
             controlsEnabled = controlsEnabled,
             useShort = true,
-            height = 54f * s,
-            radius = 15f * s,
+            height = 56f * s,
+            radius = 13f * s,
             iconSize = 18f * s,
             labelSize = 10f * s,
-            gap = 5f * s,
+            gap = 3f * s,
             animations = animations,
             modifier = RemoteModifier.width((184f * s).rdp),
         )
@@ -1170,10 +1172,10 @@ private fun RemoteSquare2x2(
             controlsEnabled = controlsEnabled,
             useShort = true,
             height = 54f * s,
-            radius = 14f * s,
+            radius = 12f * s,
             iconSize = 18f * s,
             labelSize = 9.5f * s,
-            gap = 5f * s,
+            gap = 3f * s,
             animations = animations,
             modifier = RemoteModifier.fillMaxWidth(),
         )
@@ -1239,7 +1241,7 @@ private fun RemoteHero4x2(
                     pct = snapshot.leftPct, kind = RemoteArcKind.Left, charging = snapshot.leftCharging,
                     connected = connected, palette = palette, arcSize = 46f * s, stroke = 4.1f,
                     labelConnected = pctText(snapshot.leftPct, true), labelDisconnected = pctText(snapshot.leftPct, false),
-                    labelSize = 9.5f * s, labelColor = palette.textMuted,
+                    labelSize = 10f * s, labelColor = palette.textPrimary,
                     topGap = 3f * s,
                     width = 52f * s, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
@@ -1248,7 +1250,7 @@ private fun RemoteHero4x2(
                     pct = snapshot.rightPct, kind = RemoteArcKind.Right, charging = snapshot.rightCharging,
                     connected = connected, palette = palette, arcSize = 46f * s, stroke = 4.1f,
                     labelConnected = pctText(snapshot.rightPct, true), labelDisconnected = pctText(snapshot.rightPct, false),
-                    labelSize = 9.5f * s, labelColor = palette.textMuted,
+                    labelSize = 10f * s, labelColor = palette.textPrimary,
                     topGap = 3f * s,
                     width = 52f * s, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
@@ -1257,7 +1259,7 @@ private fun RemoteHero4x2(
                     pct = snapshot.casePct, kind = RemoteArcKind.Case, charging = snapshot.caseCharging,
                     connected = connected, palette = palette, arcSize = 46f * s, stroke = 4.1f,
                     labelConnected = pctText(snapshot.casePct, true), labelDisconnected = pctText(snapshot.casePct, false),
-                    labelSize = 9.5f * s, labelColor = palette.textMuted,
+                    labelSize = 10f * s, labelColor = palette.textPrimary,
                     topGap = 3f * s,
                     width = 52f * s, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
@@ -1271,11 +1273,11 @@ private fun RemoteHero4x2(
             palette = palette,
             controlsEnabled = controlsEnabled,
             useShort = false,
-            height = 56f * s,
-            radius = 18f * s,
+            height = 58f * s,
+            radius = 15f * s,
             iconSize = 20f * s,
             labelSize = 11f * s,
-            gap = 10f * s,
+            gap = 4f * s,
             animations = animations,
             modifier = RemoteModifier.fillMaxWidth(),
         )
@@ -1344,7 +1346,7 @@ private fun RemoteSixByTwo(
                     pct = snapshot.leftPct, kind = RemoteArcKind.Left, charging = snapshot.leftCharging,
                     connected = connected, palette = palette, arcSize = 62f * s, stroke = 4.2f,
                     labelConnected = pctText(snapshot.leftPct, true), labelDisconnected = pctText(snapshot.leftPct, false),
-                    labelSize = 12f * s, labelColor = palette.textMuted,
+                    labelSize = 12f * s, labelColor = palette.textPrimary,
                     topGap = 4f * s,
                     width = 66f * s, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
@@ -1353,7 +1355,7 @@ private fun RemoteSixByTwo(
                     pct = snapshot.rightPct, kind = RemoteArcKind.Right, charging = snapshot.rightCharging,
                     connected = connected, palette = palette, arcSize = 62f * s, stroke = 4.2f,
                     labelConnected = pctText(snapshot.rightPct, true), labelDisconnected = pctText(snapshot.rightPct, false),
-                    labelSize = 12f * s, labelColor = palette.textMuted,
+                    labelSize = 12f * s, labelColor = palette.textPrimary,
                     topGap = 4f * s,
                     width = 66f * s, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
@@ -1362,34 +1364,28 @@ private fun RemoteSixByTwo(
                     pct = snapshot.casePct, kind = RemoteArcKind.Case, charging = snapshot.caseCharging,
                     connected = connected, palette = palette, arcSize = 62f * s, stroke = 4.2f,
                     labelConnected = pctText(snapshot.casePct, true), labelDisconnected = pctText(snapshot.casePct, false),
-                    labelSize = 12f * s, labelColor = palette.textMuted,
+                    labelSize = 12f * s, labelColor = palette.textPrimary,
                     topGap = 4f * s,
                     width = 66f * s, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
             }
         }
         RemoteBox(RemoteModifier.weight(1f.rf))
-        RemoteRow(
-            modifier = RemoteModifier.height((54f * s).rdp).fillMaxWidth(),
-            horizontalArrangement = RemoteArrangement.Center,
-            verticalAlignment = RemoteAlignment.CenterVertically,
-        ) {
-            RemoteModeTrack(
-                widgetId = widgetId,
-                currentMode = currentMode,
-                labels = labels,
-                palette = palette,
-                controlsEnabled = controlsEnabled,
-                useShort = false,
-                height = 54f * s,
-                radius = 17f * s,
-                iconSize = 19f * s,
-                labelSize = 11.5f * s,
-                gap = 12f * s,
-                animations = animations,
-                modifier = RemoteModifier.width((324f * s).rdp),
-            )
-        }
+        RemoteModeTrack(
+            widgetId = widgetId,
+            currentMode = currentMode,
+            labels = labels,
+            palette = palette,
+            controlsEnabled = controlsEnabled,
+            useShort = false,
+            height = 58f * s,
+            radius = 15f * s,
+            iconSize = 20f * s,
+            labelSize = 11.5f * s,
+            gap = 4f * s,
+            animations = animations,
+            modifier = RemoteModifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -1455,7 +1451,7 @@ private fun RemoteSixByThree(
                     pct = snapshot.leftPct, kind = RemoteArcKind.Left, charging = snapshot.leftCharging,
                     connected = connected, palette = palette, arcSize = 70f * s, stroke = 4.4f,
                     labelConnected = fullBatteryText(labels.leftFull, snapshot.leftPct, true), labelDisconnected = fullBatteryText(labels.leftFull, snapshot.leftPct, false),
-                    labelSize = 13f * s, labelColor = palette.textMuted,
+                    labelSize = 13f * s, labelColor = palette.textPrimary,
                     topGap = 4f * s,
                     width = null, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
@@ -1468,7 +1464,7 @@ private fun RemoteSixByThree(
                     pct = snapshot.rightPct, kind = RemoteArcKind.Right, charging = snapshot.rightCharging,
                     connected = connected, palette = palette, arcSize = 70f * s, stroke = 4.4f,
                     labelConnected = fullBatteryText(labels.rightFull, snapshot.rightPct, true), labelDisconnected = fullBatteryText(labels.rightFull, snapshot.rightPct, false),
-                    labelSize = 13f * s, labelColor = palette.textMuted,
+                    labelSize = 13f * s, labelColor = palette.textPrimary,
                     topGap = 4f * s,
                     width = null, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
@@ -1481,34 +1477,28 @@ private fun RemoteSixByThree(
                     pct = snapshot.casePct, kind = RemoteArcKind.Case, charging = snapshot.caseCharging,
                     connected = connected, palette = palette, arcSize = 70f * s, stroke = 4.4f,
                     labelConnected = fullBatteryText(labels.caseFull, snapshot.casePct, true), labelDisconnected = fullBatteryText(labels.caseFull, snapshot.casePct, false),
-                    labelSize = 13f * s, labelColor = palette.textMuted,
+                    labelSize = 13f * s, labelColor = palette.textPrimary,
                     topGap = 4f * s,
                     width = null, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
             }
         }
         RemoteBox(RemoteModifier.weight(0.25f.rf))
-        RemoteRow(
-            modifier = RemoteModifier.height((56f * s).rdp).fillMaxWidth(),
-            horizontalArrangement = RemoteArrangement.Center,
-            verticalAlignment = RemoteAlignment.CenterVertically,
-        ) {
-            RemoteModeTrack(
-                widgetId = widgetId,
-                currentMode = currentMode,
-                labels = labels,
-                palette = palette,
-                controlsEnabled = controlsEnabled,
-                useShort = false,
-                height = 56f * s,
-                radius = 18f * s,
-                iconSize = 20f * s,
-                labelSize = 12f * s,
-                gap = 12f * s,
-                animations = animations,
-                modifier = RemoteModifier.width((312f * s).rdp),
-            )
-        }
+        RemoteModeTrack(
+            widgetId = widgetId,
+            currentMode = currentMode,
+            labels = labels,
+            palette = palette,
+            controlsEnabled = controlsEnabled,
+            useShort = false,
+            height = 60f * s,
+            radius = 16f * s,
+            iconSize = 20f * s,
+            labelSize = 12f * s,
+            gap = 4f * s,
+            animations = animations,
+            modifier = RemoteModifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -1542,45 +1532,31 @@ private fun RemoteModeTrack(
     val animInactiveColor = remoteColorLerp(palette.tileIconDim, palette.tileIcon, colorLevel)
     val activeColor = palette.activeTileIcon
 
-    // Strict three-layer stack: dark backgrounds, sliding pill, foreground row.
-    RemoteBox(modifier = modifier.height(height.rdp)) {
-        // Layer 1: dark static button backgrounds.
-        RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
-            val cw = remote.component.width
-            val ch = remote.component.height
-            val pxPerDp = ch / height
-            val gapPx = pxPerDp * gap
-            val slotW = (cw - gapPx * 2f.rf) / 3f.rf
-            val step = slotW + gapPx
-            val radiusPx = pxPerDp * radius
-            val basePaint = RemotePaint().apply {
-                style = RemotePaintingStyle.Fill
-                color = animBaseBg
-            }
-            for (idx in 0..2) {
-                val slotX = step * RemoteFloat(idx.toFloat())
-                val pivot = RemoteOffset(slotX + slotW / 2f, ch / 2f)
-                scale(pressScales[idx], pivot = pivot) {
-                    drawRoundRect(
-                        basePaint,
-                        topLeft = RemoteOffset(slotX, 0f.rf),
-                        size = RemoteSize(slotW, ch),
-                        cornerRadius = RemoteCornerRadius(radiusPx, radiusPx),
-                    )
-                }
-            }
-        }
+    val insetDp = gap.coerceIn(3f, 4f)
+    val outerRadiusDp = radius + insetDp
+    val outerShape = RemoteRoundedCornerShape(outerRadiusDp.rdp)
+    val slotShape = RemoteRoundedCornerShape(radius.rdp)
 
-        // Layer 2: single opaque sliding ice-blue pill.
+    // Strict three-layer stack inside a cohesive recessed segmented track:
+    // outer pill container, smoothly decelerating active pill, foreground row.
+    RemoteBox(
+        modifier = modifier
+            .height(height.rdp)
+            .clip(outerShape)
+            .background(animBaseBg)
+            .border(0.75f.rdp, palette.border, outerShape),
+    ) {
+        // Layer 1: single elevated sliding pill inset cleanly inside the track.
         RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
             val cw = remote.component.width
             val ch = remote.component.height
             val pxPerDp = ch / height
-            val gapPx = pxPerDp * gap
-            val slotW = (cw - gapPx * 2f.rf) / 3f.rf
-            val step = slotW + gapPx
+            val insetPx = pxPerDp * insetDp
+            val innerW = cw - insetPx * 2f.rf
+            val innerH = ch - insetPx * 2f.rf
+            val slotW = innerW / 3f.rf
             val radiusPx = pxPerDp * radius
-            val pillX = step * pillIndex
+            val pillX = insetPx + slotW * pillIndex
             val pillPivot = RemoteOffset(pillX + slotW / 2f, ch / 2f)
             scale(pressScales[currentIdx], pivot = pillPivot) {
                 val pillPaint = RemotePaint().apply {
@@ -1589,28 +1565,27 @@ private fun RemoteModeTrack(
                 }
                 drawRoundRect(
                     pillPaint,
-                    topLeft = RemoteOffset(pillX, 0f.rf),
-                    size = RemoteSize(slotW, ch),
+                    topLeft = RemoteOffset(pillX, insetPx),
+                    size = RemoteSize(slotW, innerH),
                     cornerRadius = RemoteCornerRadius(radiusPx, radiusPx),
                 )
             }
         }
 
-        // Layer 3: transparent foreground row with icons, labels, and click targets.
+        // Layer 2: transparent foreground row with clipped rounded touch targets,
+        // continuous color crossfades, and optically centered icons/labels.
         RemoteRow(
-            modifier = RemoteModifier.fillMaxSize(),
+            modifier = RemoteModifier
+                .fillMaxSize()
+                .padding(insetDp.rdp),
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             for (idx in 0..2) {
                 val tileMode = TileMode.entries[idx]
-                if (idx > 0) {
-                    RemoteBox(
-                        RemoteModifier
-                            .width(gap.rdp)
-                            .height(height.rdp),
-                    )
-                }
-                var slotModifier = RemoteModifier.weight(1f.rf).fillMaxSize()
+                var slotModifier = RemoteModifier
+                    .weight(1f.rf)
+                    .fillMaxSize()
+                    .clip(slotShape)
                 if (controlsEnabled) {
                     val pending = rememberPendingIntentAction { context ->
                         buildNoisePendingIntent(context, widgetId, cycle = false, mode = tileMode)
@@ -1630,13 +1605,13 @@ private fun RemoteModeTrack(
                         val distance = abs(delta)
                         val proximity = distance.isLessThan(1f.rf).select(1f.rf - distance, 0f.rf)
                         val mix = proximity * colorLevel
-                        val targetFg = 0.55f.rf.isLessThan(mix).select(1f.rf, 0f.rf)
-                        val color = remoteColorLerp(animInactiveColor, activeColor, targetFg)
+                        val color = remoteColorLerp(animInactiveColor, activeColor, mix)
                         val press = animations.let { pressScales[idx] }
                         scale(press, pivot = center) {
-                            val iconPx = ch * (iconSize / height)
+                            val innerHeight = (height - insetDp * 2f).coerceAtLeast(1f)
+                            val iconPx = ch * (iconSize / innerHeight)
                             val iconLeft = cw / 2f - iconPx / 2f
-                            val iconTop = ch * 0.42f.rf - iconPx / 2f
+                            val iconTop = ch * 0.37f.rf - iconPx / 2f
                             translate(iconLeft, iconTop) {
                                 scale(iconPx / 24f.rf, iconPx / 24f.rf, pivot = RemoteOffset(0f.rf, 0f.rf)) {
                                     drawNoiseGlyph24(tileMode, color)
@@ -1645,7 +1620,7 @@ private fun RemoteModeTrack(
                             val textPaint = RemotePaint().apply {
                                 style = RemotePaintingStyle.Fill
                                 this.color = color
-                                textSize = ch * (labelSize / height) * labelFontScale
+                                textSize = ch * (labelSize / innerHeight) * labelFontScale
                                 fontFeatureSettings = "tnum"
                             }
                             val candidateFull = fullLabel(tileMode, labels)
@@ -1658,7 +1633,7 @@ private fun RemoteModeTrack(
                                 drawAnchoredText(
                                     label.rs,
                                     cw / 2f,
-                                    ch * 0.77f.rf,
+                                    ch * 0.74f.rf,
                                     textPaint,
                                     0f.rf,
                                     0f.rf,

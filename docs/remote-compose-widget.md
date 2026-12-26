@@ -105,16 +105,17 @@ No Wear OS widget library or Wear widget classes are used.
   click semantics, but place a matching card-background modifier immediately
   after clickable in the chain so the background overpaints the ripple before
   children draw; the mode buttons keep their own ripple.
-- Mode buttons use a strict three-layer RemoteBox stack: dark static slot
-  backgrounds on the bottom, one sliding ice-blue pill in the middle, and a
-  transparent RemoteRow with foreground icon/label canvases and click targets on
-  top. Foreground colors interpolate continuously from the pill's distance to
-  each slot (white to charcoal), tied to connectionLevel. The pill slides
-  linearly over 260ms from the actual pre-tap mode; widget renders are mutexed
-  and disconnected/reconnecting renders freeze the last displayed mode (even if
+- Mode buttons use a recessed pill-shaped segmented track container with a
+  concentric inner radius: the outer track holds one sliding ice-blue pill
+  inset inside a 3–4dp border, with clipped rounded touch targets and
+  optically centered icon/label canvases on top. Foreground colors interpolate
+  continuously from the pill's distance to each slot (no binary color snap),
+  tied to connectionLevel. The pill slides with a decelerating ease-out curve
+  over 280ms from the actual pre-tap mode; widget renders are mutexed and
+  disconnected/reconnecting renders freeze the last displayed mode (even if
   the live status cache resets) so the pill fades in place and reconnects
-  without sliding, lagging, or overlaying foreground content. Press scale (~96%)
-  and ripple sit on the top click targets. RemoteText cannot evaluate animated
+  without sliding, lagging, or overlaying foreground content. Press scale
+  (~95%) and clipped ripple sit on the top click targets. RemoteText cannot evaluate animated
   color alpha reliably, so icons/labels/battery readouts are drawn in RemoteCanvas
   (labels use drawAnchoredText with fontFeatureSettings="tnum"). Canvas labels
   apply a clamped capture-time system fontScale (dense labels capped at
