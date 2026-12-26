@@ -85,6 +85,13 @@ library or Wear widget classes are used.
 - Captured state branches are ordered with the current mode as branch 0 and
   tile click actions are remapped to those branch indices, so a fresh document
   never shows a one-frame Off highlight before its initial state is applied.
+- RemoteModifier.clickable in alpha26 (and combinedClickable) always paints its
+  own hard-coded ~1s near-white ripple in ClickModifierOperation/2, with no
+  color/shape/duration/indication parameter. On large open-app regions this
+  produced a full-card white flash. Open-app click targets keep clickable for
+  click semantics, but place a matching card-background modifier immediately
+  after clickable in the chain so the background overpaints the ripple before
+  children draw; the mode buttons keep their own ripple.
 - Mode buttons use a strict three-layer RemoteBox stack: dark static slot
   backgrounds on the bottom, one sliding ice-blue pill in the middle, and a
   transparent RemoteRow with foreground icon/label canvases and click targets on

@@ -598,14 +598,16 @@ private fun RemoteComposeEarbudsContent(
             branchKey = stateIndex,
         )
         val shape = RemoteRoundedCornerShape((spec.radius * scale).rdp)
-        var rootModifier = RemoteModifier
-            .fillMaxSize()
+        var rootModifier = RemoteModifier.fillMaxSize()
+        if (!connected) {
+            // Clickable paints alpha26's hard-coded white ripple before later modifiers;
+            // the following background/border/clip overpaint it.
+            rootModifier = rootModifier.clickable(openAppAction)
+        }
+        rootModifier = rootModifier
             .border((1f * scale).rdp, palette.border, shape)
             .clip(shape)
             .background(palette.bg)
-        if (!connected) {
-            rootModifier = rootModifier.clickable(openAppAction, enabled = true.rb())
-        }
         RemoteBox(modifier = rootModifier) {
             when (spec) {
                 COMPACT_2X1 -> RemoteCompact2x1(
@@ -720,6 +722,16 @@ private fun remoteAnimationsForBranch(
 private fun Boolean.rb(): androidx.compose.remote.creation.compose.state.RemoteBoolean =
     androidx.compose.remote.creation.compose.state.RemoteBoolean(this)
 
+// alpha26's clickable modifier always paints its own hard-coded ~1s white ripple
+// (ClickModifierOperation2), with no color/shape/duration control. Open-app areas
+// are large, so paint the matching card background immediately after clickable to
+// cover the ripple while keeping click semantics/accessibility intact.
+private fun RemoteModifier.openAppOnTap(
+    enabled: Boolean,
+    action: androidx.compose.remote.creation.compose.action.RemoteAction,
+    coverColor: androidx.compose.remote.creation.compose.state.RemoteColor,
+): RemoteModifier = if (enabled) clickable(action).background(coverColor) else this
+
 // ---------------------------------------------------------------------------
 // Five prototype layouts
 // ---------------------------------------------------------------------------
@@ -769,7 +781,7 @@ private fun RemoteCompact2x1(
         verticalAlignment = RemoteAlignment.CenterVertically,
     ) {
         RemoteRow(
-            modifier = RemoteModifier.width((78f * s).rdp).clickable(openAppAction),
+            modifier = RemoteModifier.width((78f * s).rdp).openAppOnTap(connected, openAppAction, palette.bg),
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteArcColumn(
@@ -877,7 +889,7 @@ private fun RemoteStrip3x1(
         verticalAlignment = RemoteAlignment.CenterVertically,
     ) {
         RemoteRow(
-            modifier = RemoteModifier.width((100f * s).rdp).clickable(openAppAction),
+            modifier = RemoteModifier.width((100f * s).rdp).openAppOnTap(connected, openAppAction, palette.bg),
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteArcColumn(
@@ -956,7 +968,7 @@ private fun RemoteBar4x1(
         verticalAlignment = RemoteAlignment.CenterVertically,
     ) {
         RemoteRow(
-            modifier = RemoteModifier.width((160f * s).rdp).clickable(openAppAction),
+            modifier = RemoteModifier.width((160f * s).rdp).openAppOnTap(connected, openAppAction, palette.bg),
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteTwinBuds(sizeWidth = 34f * s, sizeHeight = 24f * s, night = palette.night)
@@ -1039,7 +1051,7 @@ private fun RemoteSquare2x2(
         modifier = RemoteModifier.fillMaxSize().padding((12f * s).rdp),
     ) {
         RemoteRow(
-            modifier = RemoteModifier.height((22f * s).rdp).fillMaxWidth().clickable(openAppAction),
+            modifier = RemoteModifier.height((22f * s).rdp).fillMaxWidth().openAppOnTap(connected, openAppAction, palette.bg),
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteTwinBuds(sizeWidth = 22f * s, sizeHeight = 16f * s, night = palette.night)
@@ -1141,7 +1153,7 @@ private fun RemoteHero4x2(
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteColumn(
-                modifier = RemoteModifier.weight(1f.rf).clickable(openAppAction),
+                modifier = RemoteModifier.weight(1f.rf).openAppOnTap(connected, openAppAction, palette.bg),
             ) {
                 RemoteTwinBuds(sizeWidth = 76f * s, sizeHeight = 48f * s, night = palette.night)
                 RemoteBox(RemoteModifier.height((2f * s).rdp))
@@ -1168,7 +1180,7 @@ private fun RemoteHero4x2(
             }
             RemoteBox(RemoteModifier.width((8f * s).rdp).height((1f * s).rdp))
             RemoteRow(
-                modifier = RemoteModifier.clickable(openAppAction),
+                modifier = RemoteModifier.openAppOnTap(connected, openAppAction, palette.bg),
                 verticalAlignment = RemoteAlignment.CenterVertically,
             ) {
                 RemoteArcColumn(
@@ -1252,7 +1264,7 @@ private fun RemoteSixByTwo(
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteColumn(
-                modifier = RemoteModifier.weight(1f.rf).clickable(openAppAction),
+                modifier = RemoteModifier.weight(1f.rf).openAppOnTap(connected, openAppAction, palette.bg),
             ) {
                 RemoteTwinBuds(sizeWidth = 168f * s, sizeHeight = 98f * s, night = palette.night)
                 RemoteBox(RemoteModifier.height((4f * s).rdp))
@@ -1279,7 +1291,7 @@ private fun RemoteSixByTwo(
             }
             RemoteBox(RemoteModifier.width((14f * s).rdp).height((1f * s).rdp))
             RemoteRow(
-                modifier = RemoteModifier.clickable(openAppAction),
+                modifier = RemoteModifier.openAppOnTap(connected, openAppAction, palette.bg),
                 verticalAlignment = RemoteAlignment.CenterVertically,
             ) {
                 RemoteArcColumn(
@@ -1363,7 +1375,7 @@ private fun RemoteSixByThree(
         horizontalAlignment = RemoteAlignment.CenterHorizontally,
     ) {
         RemoteColumn(
-            modifier = RemoteModifier.fillMaxWidth().clickable(openAppAction),
+            modifier = RemoteModifier.fillMaxWidth().openAppOnTap(connected, openAppAction, palette.bg),
             horizontalAlignment = RemoteAlignment.CenterHorizontally,
         ) {
             RemoteTwinBuds(sizeWidth = 176f * s, sizeHeight = 104f * s, night = palette.night)
@@ -1392,7 +1404,7 @@ private fun RemoteSixByThree(
         }
         RemoteBox(RemoteModifier.weight(0.25f.rf))
         RemoteRow(
-            modifier = RemoteModifier.fillMaxWidth().clickable(openAppAction),
+            modifier = RemoteModifier.fillMaxWidth().openAppOnTap(connected, openAppAction, palette.bg),
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteBox(
