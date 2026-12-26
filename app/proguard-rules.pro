@@ -35,6 +35,13 @@
     public <init>();
 }
 
+# WorkManager instantiates InputMerger subclasses reflectively with a no-argument
+# constructor. Without this, release builds fail Glance's widget session work with
+# "Class<androidx.work.OverwritingInputMerger> has no zero argument constructor".
+-keep class * extends androidx.work.InputMerger {
+    public <init>();
+}
+
 # Compose 1.14 reads these flag holders through their fields, and R8 (full mode)
 # strips the classes as unused: the result is a NoClassDefFoundError for
 # ComposeUiFlags on the first pointer event, which is exactly what shipped in
