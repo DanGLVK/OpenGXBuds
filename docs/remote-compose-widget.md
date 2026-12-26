@@ -63,6 +63,9 @@ library or Wear widget classes are used.
   with a large centered buds/name/status header, a large three-arc battery row,
   and compact centered mode buttons in both Remote Compose and Glance fallback
   paths so the artwork/readouts take visual priority.
+- Wide 6x2 hosts (>=460x240dp) use a dedicated SIX_BY_TWO spec/layout with
+  large buds/name/status on the left, a large three-arc row on the right, and
+  compact centered mode buttons at the bottom in both renderers.
 - EarbudsWidgetUpdater debounces noise-mode-only updates by 400ms so brief
   one-ear ANC/placement transitions while removing earbuds do not flicker the
   widget; direct widget taps and battery/connection updates remain immediate.

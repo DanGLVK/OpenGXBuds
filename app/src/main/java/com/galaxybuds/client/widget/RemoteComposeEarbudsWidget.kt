@@ -571,6 +571,10 @@ private fun RemoteComposeEarbudsContent(
                     widgetId, snapshot, labels, palette, scale, connected, currentTileMode,
                     modeState, pulseToggle, animations, openAppAction,
                 )
+                SIX_BY_TWO -> RemoteSixByTwo(
+                    widgetId, snapshot, labels, palette, scale, connected, currentTileMode,
+                    modeState, pulseToggle, animations, openAppAction,
+                )
                 else -> RemoteHero4x2(
                     widgetId, snapshot, labels, palette, scale, connected, currentTileMode,
                     modeState, pulseToggle, animations, openAppAction,
@@ -1193,6 +1197,130 @@ private fun RemoteHero4x2(
 // ---------------------------------------------------------------------------
 // Components
 // ---------------------------------------------------------------------------
+@SuppressLint("RestrictedApi")
+@Composable
+@RemoteComposable
+private fun RemoteSixByTwo(
+    widgetId: Int,
+    snapshot: WidgetSnapshot,
+    labels: WidgetLabels,
+    palette: RtPalette,
+    s: Float,
+    connected: Boolean,
+    currentMode: TileMode,
+    modeState: MutableRemoteInt,
+    pulseToggle: MutableRemoteBoolean,
+    animations: RemoteWidgetAnimations,
+    openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
+) {
+    val controlsEnabled = connected && !snapshot.inCase
+    val branchOrder = remoteModeOrder(snapshot.noiseMode)
+    RemoteColumn(
+        modifier = RemoteModifier
+            .fillMaxSize()
+            .padding(horizontal = (18f * s).rdp, vertical = (14f * s).rdp),
+    ) {
+        RemoteRow(
+            modifier = RemoteModifier.fillMaxWidth(),
+            verticalAlignment = RemoteAlignment.CenterVertically,
+        ) {
+            RemoteColumn(
+                modifier = RemoteModifier.weight(1f.rf).clickable(openAppAction),
+            ) {
+                RemoteTwinBuds(sizeWidth = 168f * s, sizeHeight = 98f * s, night = palette.night)
+                RemoteBox(RemoteModifier.height((4f * s).rdp))
+                RemoteText(
+                    text = snapshot.deviceName.rs,
+                    color = palette.textPrimary,
+                    fontSize = remoteTextUnit(16.5f * s),
+                    fontWeight = RemoteFontWeight.Bold,
+                    maxLines = 1,
+                    overflow = RemoteTextOverflow.Ellipsis,
+                )
+                RemoteBox(RemoteModifier.height((2f * s).rdp))
+                RemoteRow(verticalAlignment = RemoteAlignment.CenterVertically) {
+                    RemoteBox(
+                        RemoteModifier
+                            .size((7f * s).rdp)
+                            .clip(RemoteRoundedCornerShape((3.5f * s).rdp))
+                            .background(if (connected) RtStatusOn else RtStatusOff),
+                    )
+                    RemoteBox(RemoteModifier.width((5f * s).rdp).height((1f * s).rdp))
+                    RemoteText(
+                        text = (if (connected) labels.connected else labels.disconnected).rs,
+                        color = palette.textMuted,
+                        fontSize = remoteTextUnit(11f * s),
+                        fontWeight = RemoteFontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+            RemoteBox(RemoteModifier.width((14f * s).rdp).height((1f * s).rdp))
+            RemoteRow(
+                modifier = RemoteModifier.clickable(openAppAction),
+                verticalAlignment = RemoteAlignment.CenterVertically,
+            ) {
+                RemoteArcColumn(
+                    pct = snapshot.leftPct, kind = RemoteArcKind.Left, charging = snapshot.leftCharging,
+                    connected = connected, palette = palette, arcSize = 62f * s, stroke = 4.2f,
+                    label = fullBatteryText(labels.leftFull, snapshot.leftPct, connected),
+                    labelSize = 12f * s, labelColor = palette.textMuted,
+                    labelWeight = RemoteFontWeight.Medium, topGap = 4f * s,
+                    width = null, sweep = animations.leftSweep,
+                )
+                RemoteBox(RemoteModifier.width((12f * s).rdp).height((1f * s).rdp))
+                RemoteArcColumn(
+                    pct = snapshot.rightPct, kind = RemoteArcKind.Right, charging = snapshot.rightCharging,
+                    connected = connected, palette = palette, arcSize = 62f * s, stroke = 4.2f,
+                    label = fullBatteryText(labels.rightFull, snapshot.rightPct, connected),
+                    labelSize = 12f * s, labelColor = palette.textMuted,
+                    labelWeight = RemoteFontWeight.Medium, topGap = 4f * s,
+                    width = null, sweep = animations.rightSweep,
+                )
+                RemoteBox(RemoteModifier.width((12f * s).rdp).height((1f * s).rdp))
+                RemoteArcColumn(
+                    pct = snapshot.casePct, kind = RemoteArcKind.Case, charging = snapshot.caseCharging,
+                    connected = connected, palette = palette, arcSize = 62f * s, stroke = 4.2f,
+                    label = fullBatteryText(labels.caseFull, snapshot.casePct, connected),
+                    labelSize = 12f * s, labelColor = palette.textMuted,
+                    labelWeight = RemoteFontWeight.Medium, topGap = 4f * s,
+                    width = null, sweep = animations.caseSweep,
+                )
+            }
+        }
+        RemoteBox(RemoteModifier.weight(1f.rf))
+        RemoteRow(
+            modifier = RemoteModifier.height((54f * s).rdp).fillMaxWidth(),
+            horizontalArrangement = RemoteArrangement.Center,
+            verticalAlignment = RemoteAlignment.CenterVertically,
+        ) {
+            RemoteNoiseTile(
+                target = TileMode.Off, branchIndex = branchOrder.indexOf(TileMode.Off), active = controlsEnabled && currentMode == TileMode.Off,
+                widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
+                s = s, modifier = RemoteModifier.width((100f * s).rdp), height = 54f * s,
+                radius = 17f * s, iconSize = 19f * s, labelSize = 11.5f * s, useShort = false,
+                modeState = modeState, pulseToggle = pulseToggle, activeIconScale = animations.activeIconScale, highlightAlpha = animations.highlightAlpha,
+            )
+            RemoteBox(RemoteModifier.width((12f * s).rdp).height((1f * s).rdp))
+            RemoteNoiseTile(
+                target = TileMode.Ambient, branchIndex = branchOrder.indexOf(TileMode.Ambient), active = controlsEnabled && currentMode == TileMode.Ambient,
+                widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
+                s = s, modifier = RemoteModifier.width((100f * s).rdp), height = 54f * s,
+                radius = 17f * s, iconSize = 19f * s, labelSize = 11.5f * s, useShort = false,
+                modeState = modeState, pulseToggle = pulseToggle, activeIconScale = animations.activeIconScale, highlightAlpha = animations.highlightAlpha,
+            )
+            RemoteBox(RemoteModifier.width((12f * s).rdp).height((1f * s).rdp))
+            RemoteNoiseTile(
+                target = TileMode.Anc, branchIndex = branchOrder.indexOf(TileMode.Anc), active = controlsEnabled && currentMode == TileMode.Anc,
+                widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
+                s = s, modifier = RemoteModifier.width((100f * s).rdp), height = 54f * s,
+                radius = 17f * s, iconSize = 19f * s, labelSize = 11.5f * s, useShort = false,
+                modeState = modeState, pulseToggle = pulseToggle, activeIconScale = animations.activeIconScale, highlightAlpha = animations.highlightAlpha,
+            )
+        }
+    }
+}
+
 @SuppressLint("RestrictedApi")
 @Composable
 @RemoteComposable
