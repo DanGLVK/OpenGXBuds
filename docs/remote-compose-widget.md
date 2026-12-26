@@ -134,7 +134,11 @@ No Wear OS widget library or Wear widget classes are used.
   device-side noise-mode change (cache update + EarbudsWidgetUpdater refresh):
   adb shell am broadcast -a com.galaxybuds.client.widget.ACTION_SIMULATE_EXTERNAL_NOISE_MODE
   --ei noise_mode_ordinal 0 -n com.galaxybuds.client/.widget.EarbudsControlWidgetReceiver
-  (ordinals: 0=Off, 1=NoiseReduction, 2=AmbientSound).
+  (ordinals: 0=Off, 1=NoiseReduction, 2=AmbientSound). Simulate the closed case
+  to test control dimming:
+  adb shell am broadcast -a com.galaxybuds.client.widget.ACTION_SIMULATE_IN_CASE
+  --ez simulated_in_case true -n com.galaxybuds.client/.widget.EarbudsControlWidgetReceiver
+  (use false to restore).
 
 ## A brief note on how much fun alpha26 has been
 

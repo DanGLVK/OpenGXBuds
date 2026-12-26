@@ -103,6 +103,16 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
             }
             return
         }
+        if (debuggable && intent.action == ACTION_SIMULATE_IN_CASE) {
+            val appContext = context.applicationContext
+            val inCase = intent.getBooleanExtra(EXTRA_SIMULATED_IN_CASE, true)
+            val address = PreferencesStore.deviceAddress
+            if (address != null) {
+                PreferencesStore.setDeviceCache(address, "caseClosed", inCase.toString())
+                EarbudsWidgetUpdater.requestUpdate(appContext)
+            }
+            return
+        }
         if (intent.action == ACTION_SET_NOISE_MODE || intent.action == ACTION_CYCLE_NOISE_MODE) {
             val appContext = context.applicationContext
             val pendingResult = goAsync()
@@ -170,6 +180,8 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
         const val ACTION_SIMULATE_EXTERNAL_NOISE_MODE =
             "com.galaxybuds.client.widget.ACTION_SIMULATE_EXTERNAL_NOISE_MODE"
         const val EXTRA_SIMULATED_CONNECTED = "simulated_connected"
+        const val ACTION_SIMULATE_IN_CASE = "com.galaxybuds.client.widget.ACTION_SIMULATE_IN_CASE"
+        const val EXTRA_SIMULATED_IN_CASE = "simulated_in_case"
         private const val RESIZE_SETTLE_DELAY_MS = 350L
         private val optionsUpdateLock = Any()
         private var optionsUpdateJob: Job? = null
