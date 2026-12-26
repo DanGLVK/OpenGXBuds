@@ -49,3 +49,13 @@ library or Wear widget classes are used.
 - Twin-buds rendering uses a brighter metallic rim/outline plus a subtle
   dark-theme aura in both the Remote Compose canvas and the Glance fallback
   bitmap so near-black buds stay visible on the dark widget card.
+- RemoteAllStatesLayout must remain the single root of the captured content;
+  wrapping it in an outer RemoteBox makes fresh documents start on branch 0
+  instead of the captured initial mode. Arc animation cache keys are varied by
+  a tiny per-branch duration so each branch owns a live animation op, and
+  previous percentages seed animateRemoteFloat so unchanged values do not
+  replay animations on charging or mode updates.
+- The authoritative NoiseControlUpdate listener and status-packet handlers
+  persist ncMode/caseClosed to the widget cache and request a refresh. When the
+  buds are in the closed case (caseClosed), noise controls are greyed out and
+  non-clickable in both the Remote Compose and Glance paths.

@@ -133,6 +133,7 @@ data class WidgetSnapshot(
     val rightCharging: Boolean,
     val caseCharging: Boolean,
     val noiseMode: NoiseControlMode,
+    val inCase: Boolean,
 ) {
     companion object {
         fun read(context: Context): WidgetSnapshot {
@@ -147,7 +148,7 @@ data class WidgetSnapshot(
                 ?: context.getString(R.string.app_name)
             val name = rawName.trim().ifBlank { context.getString(R.string.app_name) }
             if (address == null) {
-                return WidgetSnapshot(false, name, 0, 0, 0, false, false, false, NoiseControlMode.Off)
+                return WidgetSnapshot(false, name, 0, 0, 0, false, false, false, NoiseControlMode.Off, false)
             }
             val cache = { key: String -> PreferencesStore.getDeviceCache(address, key) }
             val mode = cache("ncMode")?.toIntOrNull()
@@ -163,6 +164,7 @@ data class WidgetSnapshot(
                 rightCharging = cache("chgR")?.toBoolean() ?: false,
                 caseCharging = cache("caseCharging")?.toBoolean() ?: false,
                 noiseMode = mode,
+                inCase = cache("caseClosed")?.toBoolean() ?: false,
             )
         }
     }
@@ -427,6 +429,7 @@ private fun Compact2x1Content(
     night: Boolean,
     connected: Boolean,
 ) {
+    val controlsEnabled = connected && !snapshot.inCase
     val openApp = actionStartActivity<MainActivity>()
     Row(
         modifier = GlanceModifier.fillMaxSize().padding(horizontal = (10f * s).dp, vertical = (8f * s).dp),
@@ -475,14 +478,14 @@ private fun Compact2x1Content(
             Spacer(GlanceModifier.width((1f * s).dp).height((38f * s).dp).background(OgxDivider))
         }
         val mode = snapshot.noiseMode
-        val pillBg = if (connected) OgxActiveTileBg else OgxTileBg
-        val pillFg = if (connected) OgxActiveTileIcon else OgxTileIcon
+        val pillBg = if (controlsEnabled) OgxActiveTileBg else OgxTileBgDim
+        val pillFg = if (controlsEnabled) OgxActiveTileIcon else OgxTileIconDim
         var pillModifier = GlanceModifier
             .width((76f * s).dp)
             .height((54f * s).dp)
             .background(pillBg)
             .cornerRadius((16f * s).dp)
-        if (connected) {
+        if (controlsEnabled) {
             pillModifier = pillModifier.clickable(actionRunCallback<CycleNoiseModeAction>())
         }
         Column(
@@ -510,6 +513,7 @@ private fun Strip3x1Content(
     night: Boolean,
     connected: Boolean,
 ) {
+    val controlsEnabled = connected && !snapshot.inCase
     val openApp = actionStartActivity<MainActivity>()
     Row(
         modifier = GlanceModifier.fillMaxSize().padding(horizontal = (10f * s).dp, vertical = (8f * s).dp),
@@ -580,7 +584,7 @@ private fun Strip3x1Content(
             NoiseTile(
                 mode = NoiseControlMode.Off,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.width((48f * s).dp),
@@ -594,7 +598,7 @@ private fun Strip3x1Content(
             NoiseTile(
                 mode = NoiseControlMode.AmbientSound,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.width((48f * s).dp),
@@ -608,7 +612,7 @@ private fun Strip3x1Content(
             NoiseTile(
                 mode = NoiseControlMode.NoiseReduction,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.width((48f * s).dp),
@@ -630,6 +634,7 @@ private fun Bar4x1Content(
     night: Boolean,
     connected: Boolean,
 ) {
+    val controlsEnabled = connected && !snapshot.inCase
     val openApp = actionStartActivity<MainActivity>()
     Row(
         modifier = GlanceModifier.fillMaxSize().padding(horizontal = (12f * s).dp, vertical = (10f * s).dp),
@@ -707,7 +712,7 @@ private fun Bar4x1Content(
             NoiseTile(
                 mode = NoiseControlMode.Off,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.width((58f * s).dp),
@@ -721,7 +726,7 @@ private fun Bar4x1Content(
             NoiseTile(
                 mode = NoiseControlMode.AmbientSound,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.width((58f * s).dp),
@@ -735,7 +740,7 @@ private fun Bar4x1Content(
             NoiseTile(
                 mode = NoiseControlMode.NoiseReduction,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.width((58f * s).dp),
@@ -757,6 +762,7 @@ private fun Square2x2Content(
     night: Boolean,
     connected: Boolean,
 ) {
+    val controlsEnabled = connected && !snapshot.inCase
     val openApp = actionStartActivity<MainActivity>()
     Column(
         modifier = GlanceModifier.fillMaxSize().padding((12f * s).dp),
@@ -844,7 +850,7 @@ private fun Square2x2Content(
             NoiseTile(
                 mode = NoiseControlMode.Off,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.defaultWeight(),
@@ -858,7 +864,7 @@ private fun Square2x2Content(
             NoiseTile(
                 mode = NoiseControlMode.AmbientSound,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.defaultWeight(),
@@ -872,7 +878,7 @@ private fun Square2x2Content(
             NoiseTile(
                 mode = NoiseControlMode.NoiseReduction,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.defaultWeight(),
@@ -894,6 +900,7 @@ private fun Hero4x2Content(
     night: Boolean,
     connected: Boolean,
 ) {
+    val controlsEnabled = connected && !snapshot.inCase
     val openApp = actionStartActivity<MainActivity>()
     Column(
         modifier = GlanceModifier.fillMaxSize().padding(horizontal = (16f * s).dp, vertical = (14f * s).dp),
@@ -991,7 +998,7 @@ private fun Hero4x2Content(
             NoiseTile(
                 mode = NoiseControlMode.Off,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.defaultWeight(),
@@ -1005,7 +1012,7 @@ private fun Hero4x2Content(
             NoiseTile(
                 mode = NoiseControlMode.AmbientSound,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.defaultWeight(),
@@ -1019,7 +1026,7 @@ private fun Hero4x2Content(
             NoiseTile(
                 mode = NoiseControlMode.NoiseReduction,
                 currentMode = snapshot.noiseMode,
-                connected = connected,
+                connected = controlsEnabled,
                 labels = labels,
                 s = s,
                 modifier = GlanceModifier.defaultWeight(),

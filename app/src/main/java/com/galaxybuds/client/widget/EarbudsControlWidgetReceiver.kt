@@ -86,8 +86,16 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
             val ordinal = intent.getIntExtra(EXTRA_NOISE_MODE_ORDINAL, -1)
             NoiseControlMode.entries.getOrNull(ordinal)
         }
+        Log.i(
+            TAG,
+            "Noise action mode=$mode before=${WidgetSnapshot.read(appContext).noiseMode}",
+        )
         if (mode != null) {
-            WidgetActions.setNoiseMode(appContext, mode)
+            val applied = WidgetActions.setNoiseMode(appContext, mode)
+            Log.i(
+                TAG,
+                "Noise action applied=$applied after=${WidgetSnapshot.read(appContext).noiseMode}",
+            )
         }
         val manager = AppWidgetManager.getInstance(appContext)
         val requestedId = intent.getIntExtra(EXTRA_WIDGET_ID, -1)

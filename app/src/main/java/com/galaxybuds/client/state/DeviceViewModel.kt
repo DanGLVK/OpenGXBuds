@@ -664,6 +664,11 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             // Hardware changed mode, trust it directly
             _uiState.value = _uiState.value.copy(noiseControlMode = data.mode)
+            val addr = targetAddress()
+            if (addr != null) {
+                PreferencesStore.setDeviceCache(addr, "ncMode", data.mode.ordinal.toString())
+            }
+            EarbudsWidgetUpdater.requestUpdate(getApplication())
         }
     }
     private val ambientEnabledListener: (Boolean) -> Unit = { enabled ->
@@ -681,6 +686,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             if (addr != null) {
                 PreferencesStore.setDeviceCache(addr, "ncMode", newMode.ordinal.toString())
             }
+            EarbudsWidgetUpdater.requestUpdate(getApplication())
         }
     }
     private val ancEnabledListener: (Boolean) -> Unit = { enabled ->
@@ -698,6 +704,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             if (addr != null) {
                 PreferencesStore.setDeviceCache(addr, "ncMode", newMode.ordinal.toString())
             }
+            EarbudsWidgetUpdater.requestUpdate(getApplication())
         }
     }
     private val fitTestListener: (FitTestDecoder) -> Unit = { data ->
@@ -863,8 +870,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             
             val leftImg = DeviceId.from(event.earType).toResourceName(0) ?: getFallback(0)
             val rightImg = DeviceId.from(event.earType).toResourceName(1) ?: getFallback(1)
+            val noiseMode = event.noiseControlMode ?: previous.noiseControlMode
 
-            val newState = _uiState.value.copy(
+            val newState = previous.copy(
                 connected = true,
                 model = detectedModel,
                 batteryL = battL,
@@ -878,7 +886,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 isCaseCharging = event.isCaseCharging,
                 leftImage = leftImg,
                 rightImage = rightImg,
-                noiseControlMode = event.noiseControlMode ?: _uiState.value.noiseControlMode
+                noiseControlMode = noiseMode
             )
             
             // 0x60 arrives far more often than the levels change, so the write is
@@ -890,6 +898,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 previous.isLeftCharging != newState.isLeftCharging ||
                 previous.isRightCharging != newState.isRightCharging ||
                 previous.isCaseCharging != newState.isCaseCharging ||
+                previous.noiseControlMode != newState.noiseControlMode ||
+                previous.placementL != newState.placementL ||
+                previous.placementR != newState.placementR ||
                 previous.leftImage != leftImg ||
                 previous.rightImage != rightImg
             ) {
@@ -901,6 +912,11 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                         it["chgL"] = newState.isLeftCharging.toString()
                         it["chgR"] = newState.isRightCharging.toString()
                         it["caseCharging"] = newState.isCaseCharging.toString()
+                        it["ncMode"] = newState.noiseControlMode.ordinal.toString()
+                        it["caseClosed"] = (
+                            newState.placementL == PlacementState.ClosedCase ||
+                                newState.placementR == PlacementState.ClosedCase
+                            ).toString()
                         it["leftImg"] = leftImg
                         it["rightImg"] = rightImg
                     }
