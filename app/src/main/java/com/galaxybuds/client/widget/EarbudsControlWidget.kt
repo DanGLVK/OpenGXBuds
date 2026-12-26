@@ -61,7 +61,10 @@ import com.galaxybuds.client.state.PreferencesStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val BUCKETS = setOf(
     DpSize(130.dp, 102.dp),
@@ -274,19 +277,46 @@ internal object WidgetActions {
 
 object EarbudsWidgetUpdater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val updateMutex = Mutex()
+
+    @Volatile
+    private var started = false
 
     @Volatile
     private var lastKey: String? = null
+
+    /**
+     * Start a process-wide connection observer. The background connection
+     * service can connect or drop while no DeviceViewModel exists, so relying
+     * only on ViewModel callbacks left home-screen widgets stuck on the cached
+     * "disconnected" view.
+     */
+    fun start(context: Context) {
+        if (started) return
+        started = true
+        val appContext = context.applicationContext
+        scope.launch {
+            BluetoothManager.connectionState.collect {
+                refreshIfChanged(appContext)
+            }
+        }
+    }
 
     /** Call after device state/cache changes; only updates installed widgets when the snapshot changed. */
     fun requestUpdate(context: Context) {
         val appContext = context.applicationContext
         scope.launch {
+            refreshIfChanged(appContext)
+        }
+    }
+
+    private suspend fun refreshIfChanged(appContext: Context) {
+        updateMutex.withLock {
             val snapshot = WidgetSnapshot.read(appContext)
             val key = snapshot.toString()
-            if (key == lastKey) return@launch
-            lastKey = key
+            if (key == lastKey) return@withLock
             updateInstalled(appContext)
+            lastKey = key
         }
     }
 

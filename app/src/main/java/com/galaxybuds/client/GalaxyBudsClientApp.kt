@@ -6,6 +6,7 @@ import com.galaxybuds.client.log.AppLog
 import com.galaxybuds.client.service.BudsConnectionService
 import com.galaxybuds.client.state.CustomActionExecutor
 import com.galaxybuds.client.state.PreferencesStore
+import com.galaxybuds.client.widget.EarbudsWidgetUpdater
 
 class GalaxyBudsClientApp : Application() {
     override fun onCreate() {
@@ -22,6 +23,10 @@ class GalaxyBudsClientApp : Application() {
         // Listens for earbud long-press reports (MsgId 147) for the whole process
         // lifetime; keeps working while the background service holds a connection.
         CustomActionExecutor.start()
+
+        // Service-driven connects/disconnects must refresh home-screen widgets
+        // even when no DeviceViewModel is alive.
+        EarbudsWidgetUpdater.start(this)
 
         // Restart the connection service after a settings change or process
         // restore. Only when the process is genuinely foregrounded: Android 12+
