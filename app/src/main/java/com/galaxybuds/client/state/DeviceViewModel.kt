@@ -748,7 +748,10 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                         send(SppMessage(MsgId.DEBUG_SERIAL_NUMBER, model = _uiState.value.model))
                         // If the earbud switch was left on, report a running game
                         // again for this session so low-latency mode actually engages.
-                        if (_uiState.value.gamingMode) sendGameModeState(true)
+                        if (_uiState.value.gamingMode) {
+                            sendGameModeState(true)
+                            setA2dpLatency(true)
+                        }
                         startRefreshLoop()
                     }
                     is BluetoothManager.Event.Disconnected -> {
@@ -1021,8 +1024,10 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.value = newState
             if (event.adjustSoundSync) {
                 if (!gamingReportSent) sendGameModeState(true)
+                if (!previous.gamingMode) setA2dpLatency(true)
             } else {
                 gamingReportSent = false
+                if (previous.gamingMode) setA2dpLatency(false)
             }
             recordHistory(event)
             // Reply to EXTENDED_STATUS_UPDATED with MANAGER_INFO (0x88), as
@@ -1332,8 +1337,32 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             send(SppMessage(MsgId.ADJUST_SOUND_SYNC, payload = byteArrayOf(0), model = model))
             gamingReportSent = false
         }
+        setA2dpLatency(enabled)
         _uiState.value = _uiState.value.copy(gamingMode = enabled)
         targetAddress()?.let { PreferencesStore.setDeviceCache(it, "gamingMode", enabled.toString()) }
+    }
+
+    /**
+     * Samsung's Bluetooth stack exposes a hidden A2DP latency profile switch.
+     * The earbud "minimize audio delay" setting alone is only half of Gaming
+     * mode; Samsung's own manager flips this phone-side setting as well.
+     */
+    private fun setA2dpLatency(enabled: Boolean) {
+        val proxy = a2dpProxy ?: return
+        val address = targetAddress() ?: return
+        val adapter = (getApplication<Application>().getSystemService(Context.BLUETOOTH_SERVICE)
+            as AndroidBluetoothManager).adapter
+        val device = adapter?.getRemoteDevice(address) ?: return
+        try {
+            val method = BluetoothA2dp::class.java.getMethod(
+                "semSetLatency",
+                BluetoothDevice::class.java,
+                Int::class.javaPrimitiveType,
+            )
+            method.invoke(proxy, device, if (enabled) 1 else 0)
+        } catch (e: Exception) {
+            Log.d("DeviceViewModel", "A2DP latency control unavailable: ${e.message}")
+        }
     }
 
     private fun sendGameModeState(gameRunning: Boolean) {
