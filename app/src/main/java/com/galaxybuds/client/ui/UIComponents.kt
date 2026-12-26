@@ -157,20 +157,11 @@ fun SettingRow(
         else -> null
     }
     ListItem(
-        headlineContent = {
-            Text(
-                text = title,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
-            )
+        modifier = if (effectiveOnClick != null) {
+            modifier.clickable(enabled = enabled) { effectiveOnClick() }
+        } else {
+            modifier
         },
-        supportingContent = subtitle?.let { {
-            Text(
-                text = it,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
-            )
-        } },
         leadingContent = icon?.let { {
             Icon(
                 imageVector = it,
@@ -208,14 +199,23 @@ fun SettingRow(
                 }
             }
         } else null,
+        supportingContent = subtitle?.let { {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
+            )
+        } },
         colors = ListItemDefaults.colors(
             containerColor = Color.Transparent
         ),
-        modifier = if (effectiveOnClick != null) {
-            modifier.clickable(enabled = enabled) { effectiveOnClick() }
-        } else {
-            modifier
-        }
+        content = {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
+            )
+        },
     )
 }
 

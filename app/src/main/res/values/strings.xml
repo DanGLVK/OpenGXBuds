@@ -290,4 +290,9 @@
     <string name="tips_and_manual_empty">No tips or user guides are bundled in this build.</string>
     <string name="mute_earbud">Mute earbud</string>
     <string name="unmute_earbud">Unmute earbud</string>
+    <string name="credit_tim_desc">Galaxy Buds Client protocol base</string>
+    <string name="credit_community_name">Community Contributors</string>
+    <string name="credit_community_desc">UI design &amp; Android implementation</string>
+    <string name="test_notification_posted">Test: notification posted</string>
+    <string name="test_notification_failed">Test: post %1$s</string>
 </resources>

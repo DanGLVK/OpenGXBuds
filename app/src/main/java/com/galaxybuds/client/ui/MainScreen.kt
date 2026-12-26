@@ -74,6 +74,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -87,7 +88,7 @@ import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldValue
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -539,26 +540,9 @@ private fun AppBarDeviceTitle(text: String, collapse: HeaderFade?) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainHeader(
+private fun MainScaffold(
     connected: Boolean,
     deviceName: String,
-    model: com.galaxybuds.client.core.Models,
-    deviceColor: Int,
-    leftImage: String?,
-    rightImage: String?,
-    batteryL: Int?,
-    batteryR: Int?,
-    batteryCase: Int?,
-    batteryStale: Boolean,
-    isLeftCharging: Boolean,
-    isRightCharging: Boolean,
-    isCaseCharging: Boolean,
-    noiseControlMode: NoiseControlMode,
-    placementL: com.galaxybuds.client.core.PlacementState,
-    placementR: com.galaxybuds.client.core.PlacementState,
-    noiseControlsOneEarbud: Boolean,
-    ambientOneEarbud: Boolean,
-    onNoiseControlModeChange: (NoiseControlMode) -> Unit,
     onRename: () -> Unit,
     onDisconnect: () -> Unit,
     onConnect: (String, com.galaxybuds.client.core.Models, String?) -> Unit,
@@ -567,13 +551,23 @@ fun MainHeader(
     onAmoledThemeChange: (Boolean) -> Unit,
     forceAdaptive: Boolean,
     onForceAdaptiveChange: (Boolean) -> Unit,
+    overlay: @Composable () -> Unit = {},
+    content: @Composable (
+        paddingValues: PaddingValues,
+        fade: HeaderFade,
+        collapse: HeaderFade?,
+        isLandscape: Boolean,
+        connectedAlpha: Float,
+    ) -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded),
+    )
     val scope = rememberCoroutineScope()
-    
-    val headerColor = if (amoledTheme) Color.Black else MaterialTheme.colorScheme.surface
 
+    val headerColor = if (amoledTheme) Color.Black else MaterialTheme.colorScheme.surface
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val density = LocalDensity.current
     val fade = remember(density) { HeaderFade(with(density) { HEADER_FADE_WINDOW.toPx() }) }
@@ -582,8 +576,16 @@ fun MainHeader(
     val connectedAlpha by animateFloatAsState(
         targetValue = if (connected) 1f else 0.5f,
         animationSpec = tween(durationMillis = CONNECTION_TRANSITION_MS),
-        label = "HeaderConnectedAlpha",
+        label = "MainConnectedAlpha",
     )
+
+    fun toggleAmoledAndClose(enabled: Boolean) {
+        onAmoledThemeChange(enabled)
+        scope.launch {
+            sheetState.hide()
+            if (!sheetState.isVisible) showMenu = false
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -621,7 +623,9 @@ fun MainHeader(
                         val modelName = PreferencesStore.deviceModel
                         val name = PreferencesStore.deviceName
                         if (address != null && modelName != null) {
-                            val modelObj = com.galaxybuds.client.core.Models.entries.firstOrNull { it.name == modelName } ?: com.galaxybuds.client.core.Models.NULL
+                            val modelObj = com.galaxybuds.client.core.Models.entries
+                                .firstOrNull { it.name == modelName }
+                                ?: com.galaxybuds.client.core.Models.NULL
                             onConnect(address, modelObj, name)
                         }
                     }
@@ -638,125 +642,8 @@ fun MainHeader(
         },
         containerColor = headerColor
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(16.dp))
-
-            if (isLandscape) {
-                // Landscape: art (left 40%) + battery (right 60%), name already in TopAppBar
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier.weight(0.4f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        EarbudArt(
-                            leftImage = leftImage,
-                            rightImage = rightImage,
-                            colorInt = if (deviceColor != 0) deviceColor else EarbudArtFallbackColor,
-                            size = 80.dp,
-                            modifier = Modifier.graphicsLayer { alpha = connectedAlpha },
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier.weight(0.6f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        BatteryRow(
-                            batteryL = batteryL,
-                            batteryR = batteryR,
-                            batteryCase = batteryCase,
-                            stale = batteryStale,
-                            isLeftCharging = isLeftCharging,
-                            isRightCharging = isRightCharging,
-                            isCaseCharging = isCaseCharging,
-                            model = model,
-                            connected = connected,
-                            size = 60.dp,
-                            maxItemsInEachRow = 2,
-                            modifier = Modifier
-                                .trackBatteryTop(fade)
-                                .batteryFade(fade)
-                        )
-                    }
-                }
-            } else {
-                // Portrait: large art on top, name below, battery unconstrained (L+R+Case flow in one row)
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    EarbudArt(
-                        leftImage = leftImage,
-                        rightImage = rightImage,
-                        colorInt = if (deviceColor != 0) deviceColor else EarbudArtFallbackColor,
-                        size = 200.dp,
-                        modifier = Modifier.graphicsLayer { alpha = connectedAlpha },
-                    )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    Text(
-                        text = deviceName,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (collapse != null) {
-                                    Modifier.trackNameTop(fade).heroTitleFade(fade)
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    BatteryRow(
-                        batteryL = batteryL,
-                        batteryR = batteryR,
-                        batteryCase = batteryCase,
-                        stale = batteryStale,
-                        isLeftCharging = isLeftCharging,
-                        isRightCharging = isRightCharging,
-                        isCaseCharging = isCaseCharging,
-                        model = model,
-                        connected = connected,
-                        size = 80.dp,
-                        modifier = Modifier
-                            .trackBatteryTop(fade)
-                            .batteryFade(fade)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
-
-            val isBothBudsWorn = placementL == com.galaxybuds.client.core.PlacementState.Wearing && 
-                                placementR == com.galaxybuds.client.core.PlacementState.Wearing
-
-            NoiseControlCard(
-                current = noiseControlMode,
-                ancEnabled = connected && (isBothBudsWorn || noiseControlsOneEarbud),
-                ambientEnabled = connected && (isBothBudsWorn || ambientOneEarbud),
-                offEnabled = connected,
-                onToggle = onNoiseControlModeChange,
-                modifier = Modifier.graphicsLayer { alpha = connectedAlpha }
-            )
-
-            Spacer(Modifier.height(32.dp))
-        }
+        content(paddingValues, fade, collapse, isLandscape, connectedAlpha)
+        overlay()
 
         if (showMenu) {
             ModalBottomSheet(
@@ -793,20 +680,8 @@ fun MainHeader(
                         title = stringResource(R.string.amoled_theme),
                         hasSwitch = true,
                         checked = amoledTheme,
-                        onCheckedChange = {
-                            onAmoledThemeChange(it)
-                            scope.launch {
-                                sheetState.hide()
-                                if (!sheetState.isVisible) showMenu = false
-                            }
-                        },
-                        onClick = {
-                            onAmoledThemeChange(!amoledTheme)
-                            scope.launch {
-                                sheetState.hide()
-                                if (!sheetState.isVisible) showMenu = false
-                            }
-                        }
+                        onCheckedChange = ::toggleAmoledAndClose,
+                        onClick = { toggleAmoledAndClose(!amoledTheme) }
                     )
                     SettingRow(
                         icon = Icons.Default.Info,
@@ -822,7 +697,224 @@ fun MainHeader(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MainHeroSection(
+    deviceName: String,
+    model: com.galaxybuds.client.core.Models,
+    deviceColor: Int,
+    leftImage: String?,
+    rightImage: String?,
+    batteryL: Int?,
+    batteryR: Int?,
+    batteryCase: Int?,
+    batteryStale: Boolean,
+    isLeftCharging: Boolean,
+    isRightCharging: Boolean,
+    isCaseCharging: Boolean,
+    connected: Boolean,
+    isLandscape: Boolean,
+    fade: HeaderFade,
+    collapse: HeaderFade?,
+    connectedAlpha: Float,
+) {
+    Spacer(Modifier.height(16.dp))
+    if (isLandscape) {
+        // Landscape: art (left 40%) + battery (right 60%), name already in TopAppBar
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.weight(0.4f),
+                contentAlignment = Alignment.Center
+            ) {
+                EarbudArt(
+                    leftImage = leftImage,
+                    rightImage = rightImage,
+                    colorInt = if (deviceColor != 0) deviceColor else EarbudArtFallbackColor,
+                    size = 80.dp,
+                    modifier = Modifier.graphicsLayer { alpha = connectedAlpha },
+                )
+            }
+            Box(
+                modifier = Modifier.weight(0.6f),
+                contentAlignment = Alignment.Center
+            ) {
+                BatteryRow(
+                    batteryL = batteryL,
+                    batteryR = batteryR,
+                    batteryCase = batteryCase,
+                    stale = batteryStale,
+                    isLeftCharging = isLeftCharging,
+                    isRightCharging = isRightCharging,
+                    isCaseCharging = isCaseCharging,
+                    model = model,
+                    connected = connected,
+                    size = 60.dp,
+                    maxItemsInEachRow = 2,
+                    modifier = Modifier
+                        .trackBatteryTop(fade)
+                        .batteryFade(fade)
+                )
+            }
+        }
+    } else {
+        // Portrait: large art on top, name below, battery unconstrained (L+R+Case flow in one row)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            EarbudArt(
+                leftImage = leftImage,
+                rightImage = rightImage,
+                colorInt = if (deviceColor != 0) deviceColor else EarbudArtFallbackColor,
+                size = 200.dp,
+                modifier = Modifier.graphicsLayer { alpha = connectedAlpha },
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = deviceName,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (collapse != null) {
+                            Modifier.trackNameTop(fade).heroTitleFade(fade)
+                        } else {
+                            Modifier
+                        }
+                    ),
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
+            BatteryRow(
+                batteryL = batteryL,
+                batteryR = batteryR,
+                batteryCase = batteryCase,
+                stale = batteryStale,
+                isLeftCharging = isLeftCharging,
+                isRightCharging = isRightCharging,
+                isCaseCharging = isCaseCharging,
+                model = model,
+                connected = connected,
+                size = 80.dp,
+                modifier = Modifier
+                    .trackBatteryTop(fade)
+                    .batteryFade(fade)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MainNoiseControlSection(
+    connected: Boolean,
+    noiseControlMode: NoiseControlMode,
+    placementL: com.galaxybuds.client.core.PlacementState,
+    placementR: com.galaxybuds.client.core.PlacementState,
+    noiseControlsOneEarbud: Boolean,
+    ambientOneEarbud: Boolean,
+    connectedAlpha: Float,
+    onNoiseControlModeChange: (NoiseControlMode) -> Unit,
+) {
+    val isBothBudsWorn = placementL == com.galaxybuds.client.core.PlacementState.Wearing &&
+        placementR == com.galaxybuds.client.core.PlacementState.Wearing
+    NoiseControlCard(
+        current = noiseControlMode,
+        ancEnabled = connected && (isBothBudsWorn || noiseControlsOneEarbud),
+        ambientEnabled = connected && (isBothBudsWorn || ambientOneEarbud),
+        offEnabled = connected,
+        onToggle = onNoiseControlModeChange,
+        modifier = Modifier.graphicsLayer { alpha = connectedAlpha }
+    )
+}
+
+@Composable
+fun MainHeader(
+    connected: Boolean,
+    deviceName: String,
+    model: com.galaxybuds.client.core.Models,
+    deviceColor: Int,
+    leftImage: String?,
+    rightImage: String?,
+    batteryL: Int?,
+    batteryR: Int?,
+    batteryCase: Int?,
+    batteryStale: Boolean,
+    isLeftCharging: Boolean,
+    isRightCharging: Boolean,
+    isCaseCharging: Boolean,
+    noiseControlMode: NoiseControlMode,
+    placementL: com.galaxybuds.client.core.PlacementState,
+    placementR: com.galaxybuds.client.core.PlacementState,
+    noiseControlsOneEarbud: Boolean,
+    ambientOneEarbud: Boolean,
+    onNoiseControlModeChange: (NoiseControlMode) -> Unit,
+    onRename: () -> Unit,
+    onDisconnect: () -> Unit,
+    onConnect: (String, com.galaxybuds.client.core.Models, String?) -> Unit,
+    navigator: Navigator,
+    amoledTheme: Boolean,
+    onAmoledThemeChange: (Boolean) -> Unit,
+    forceAdaptive: Boolean,
+    onForceAdaptiveChange: (Boolean) -> Unit,
+) {
+    MainScaffold(
+        connected = connected,
+        deviceName = deviceName,
+        onRename = onRename,
+        onDisconnect = onDisconnect,
+        onConnect = onConnect,
+        navigator = navigator,
+        amoledTheme = amoledTheme,
+        onAmoledThemeChange = onAmoledThemeChange,
+        forceAdaptive = forceAdaptive,
+        onForceAdaptiveChange = onForceAdaptiveChange,
+    ) { paddingValues, fade, collapse, isLandscape, connectedAlpha ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            MainHeroSection(
+                deviceName = deviceName,
+                model = model,
+                deviceColor = deviceColor,
+                leftImage = leftImage,
+                rightImage = rightImage,
+                batteryL = batteryL,
+                batteryR = batteryR,
+                batteryCase = batteryCase,
+                batteryStale = batteryStale,
+                isLeftCharging = isLeftCharging,
+                isRightCharging = isRightCharging,
+                isCaseCharging = isCaseCharging,
+                connected = connected,
+                isLandscape = isLandscape,
+                fade = fade,
+                collapse = collapse,
+                connectedAlpha = connectedAlpha,
+            )
+            Spacer(Modifier.height(24.dp))
+            MainNoiseControlSection(
+                connected = connected,
+                noiseControlMode = noiseControlMode,
+                placementL = placementL,
+                placementR = placementR,
+                noiseControlsOneEarbud = noiseControlsOneEarbud,
+                ambientOneEarbud = ambientOneEarbud,
+                connectedAlpha = connectedAlpha,
+                onNoiseControlModeChange = onNoiseControlModeChange,
+            )
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
 @Composable
 fun MainCombinedContent(
     state: DeviceViewModel.UiState,
@@ -836,76 +928,30 @@ fun MainCombinedContent(
     onRunInBackgroundChange: (Boolean) -> Unit
 ) {
     val scrollState = rememberLazyListState()
-    var showMenu by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
-    val scope = rememberCoroutineScope()
-    
-    val headerColor = if (amoledTheme) Color.Black else MaterialTheme.colorScheme.surface
+    val deviceName = state.deviceName ?: state.model.displayName
 
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val density = LocalDensity.current
-    val fade = remember(density) { HeaderFade(with(density) { HEADER_FADE_WINDOW.toPx() }) }
-    // Landscape has no hero name, so the bar must keep its title.
-    val collapse = if (isLandscape) null else fade
-    val connectedAlpha by animateFloatAsState(
-        targetValue = if (state.connected) 1f else 0.5f,
-        animationSpec = tween(durationMillis = CONNECTION_TRANSITION_MS),
-        label = "CombinedConnectedAlpha",
-    )
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                modifier = if (collapse != null) Modifier.trackAppBarBottom(collapse) else Modifier,
-                title = { AppBarDeviceTitle(state.deviceName ?: state.model.displayName, collapse) },
-                actions = {
-                    IconButton(onClick = { navigator.navigate(NavRoute.Search) }) {
-                        Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
-                    }
-                    IconButton(onClick = { navigator.navigate(NavRoute.Setup) }) {
-                        Icon(Icons.Default.Bluetooth, contentDescription = stringResource(R.string.select_device))
-                    }
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more_options))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    // The bar floats over the page: the background comes from the
-                    // Scaffold, so the hero can travel into the header without a
-                    // hard edge appearing behind it.
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                )
-            )
+    MainScaffold(
+        connected = state.connected,
+        deviceName = deviceName,
+        onRename = { viewModel.openRenameDialog() },
+        onDisconnect = { viewModel.disconnect() },
+        onConnect = { address, model, name -> viewModel.connectFull(address, model, name) },
+        navigator = navigator,
+        amoledTheme = amoledTheme,
+        onAmoledThemeChange = onAmoledThemeChange,
+        forceAdaptive = forceAdaptive,
+        onForceAdaptiveChange = onForceAdaptiveChange,
+        overlay = {
+            if (state.connecting && !PreferencesStore.hasSelectedDevice) {
+                Box(
+                    modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
         },
-        bottomBar = {
-            BottomActionBar(
-                onRename = { viewModel.openRenameDialog() },
-                onDisconnect = {
-                    if (state.connected) viewModel.disconnect()
-                    else {
-                        val address = PreferencesStore.deviceAddress
-                        val modelName = PreferencesStore.deviceModel
-                        val name = PreferencesStore.deviceName
-                        if (address != null && modelName != null) {
-                            val model = com.galaxybuds.client.core.Models.entries.firstOrNull { it.name == modelName } ?: com.galaxybuds.client.core.Models.NULL
-                            viewModel.connectFull(address, model, name)
-                        }
-                    }
-                },
-                onUnpair = {
-                    val address = PreferencesStore.deviceAddress
-                    viewModel.disconnect()
-                    if (address != null) PreferencesStore.forgetDevice(address)
-                    else PreferencesStore.clearSelectedDevice()
-                    navigator.navigate(NavRoute.Setup)
-                },
-                connected = state.connected
-            )
-        },
-        containerColor = headerColor
-    ) { paddingValues ->
+    ) { paddingValues, fade, collapse, isLandscape, connectedAlpha ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = scrollState,
@@ -916,120 +962,40 @@ fun MainCombinedContent(
             )
         ) {
             item {
-                Spacer(Modifier.height(16.dp))
-
-                if (isLandscape) {
-                    // Landscape: art (left 40%) + battery (right 60%), name already in TopAppBar
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier.weight(0.4f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            EarbudArt(
-                                state.leftImage,
-                                state.rightImage,
-                                colorInt = if (state.deviceColor != 0) state.deviceColor else EarbudArtFallbackColor,
-                                size = 80.dp,
-                                modifier = Modifier.graphicsLayer { alpha = connectedAlpha },
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier.weight(0.6f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BatteryRow(
-                                batteryL = state.batteryL,
-                                batteryR = state.batteryR,
-                                batteryCase = state.batteryCase,
-                                stale = state.batteryStale,
-                                isLeftCharging = state.isLeftCharging,
-                                isRightCharging = state.isRightCharging,
-                                isCaseCharging = state.isCaseCharging,
-                                model = state.model,
-                                connected = state.connected,
-                                size = 60.dp,
-                                maxItemsInEachRow = 2,
-                                modifier = Modifier
-                                    .trackBatteryTop(fade)
-                                    .batteryFade(fade)
-                            )
-                        }
-                    }
-                } else {
-                    // Portrait: large art on top, name below, battery unconstrained (L+R+Case flow in one row)
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        EarbudArt(
-                            state.leftImage,
-                            state.rightImage,
-                            colorInt = if (state.deviceColor != 0) state.deviceColor else EarbudArtFallbackColor,
-                            size = 200.dp,
-                            modifier = Modifier.graphicsLayer { alpha = connectedAlpha },
-                        )
-
-                        Spacer(Modifier.height(16.dp))
-
-                        Text(
-                            text = state.deviceName ?: state.model.displayName,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (collapse != null) {
-                                        Modifier.trackNameTop(fade).heroTitleFade(fade)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(Modifier.height(8.dp))
-
-                        BatteryRow(
-                            batteryL = state.batteryL,
-                            batteryR = state.batteryR,
-                            batteryCase = state.batteryCase,
-                            stale = state.batteryStale,
-                            isLeftCharging = state.isLeftCharging,
-                            isRightCharging = state.isRightCharging,
-                            isCaseCharging = state.isCaseCharging,
-                            model = state.model,
-                            connected = state.connected,
-                            size = 80.dp,
-                            modifier = Modifier
-                                .trackBatteryTop(fade)
-                                .batteryFade(fade)
-                        )
-                    }
-                }
+                MainHeroSection(
+                    deviceName = deviceName,
+                    model = state.model,
+                    deviceColor = state.deviceColor,
+                    leftImage = state.leftImage,
+                    rightImage = state.rightImage,
+                    batteryL = state.batteryL,
+                    batteryR = state.batteryR,
+                    batteryCase = state.batteryCase,
+                    batteryStale = state.batteryStale,
+                    isLeftCharging = state.isLeftCharging,
+                    isRightCharging = state.isRightCharging,
+                    isCaseCharging = state.isCaseCharging,
+                    connected = state.connected,
+                    isLandscape = isLandscape,
+                    fade = fade,
+                    collapse = collapse,
+                    connectedAlpha = connectedAlpha,
+                )
             }
 
             item {
                 Spacer(Modifier.height(24.dp))
-
-                val isBothBudsWorn = state.placementL == com.galaxybuds.client.core.PlacementState.Wearing && 
-                                    state.placementR == com.galaxybuds.client.core.PlacementState.Wearing
-
-                NoiseControlCard(
-                    current = state.noiseControlMode,
-                    ancEnabled = state.connected && (isBothBudsWorn || state.noiseControlsOneEarbud),
-                    ambientEnabled = state.connected && (isBothBudsWorn || state.ambientOneEarbud),
-                    offEnabled = state.connected,
-                    onToggle = { viewModel.setNoiseControlMode(it) },
-                    modifier = Modifier.graphicsLayer { alpha = connectedAlpha }
+                MainNoiseControlSection(
+                    connected = state.connected,
+                    noiseControlMode = state.noiseControlMode,
+                    placementL = state.placementL,
+                    placementR = state.placementR,
+                    noiseControlsOneEarbud = state.noiseControlsOneEarbud,
+                    ambientOneEarbud = state.ambientOneEarbud,
+                    connectedAlpha = connectedAlpha,
+                    onNoiseControlModeChange = { viewModel.setNoiseControlMode(it) },
                 )
-
                 Spacer(Modifier.height(16.dp))
-
                 MainSettingsList(
                     connected = state.connected,
                     touchpadLocked = state.touchpadLocked,
@@ -1042,74 +1008,6 @@ fun MainCombinedContent(
                 )
             }
             item { Spacer(Modifier.height(32.dp)) }
-        }
-
-        if (state.connecting && !PreferencesStore.hasSelectedDevice) {
-            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        }
-
-        if (showMenu) {
-            ModalBottomSheet(
-                onDismissRequest = { showMenu = false },
-                sheetState = sheetState,
-                dragHandle = {
-                    Box(
-                        modifier = Modifier
-                            .padding(vertical = 12.dp)
-                            .size(32.dp, 4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                    )
-                }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 32.dp)
-                ) {
-                    if (PreferencesStore.isAdaptiveLayoutUnlocked) {
-                        SettingRow(
-                            icon = Icons.Default.Settings,
-                            title = stringResource(R.string.force_adaptive_layout),
-                            subtitle = stringResource(R.string.force_adaptive_layout_desc),
-                            hasSwitch = true,
-                            checked = forceAdaptive,
-                            onCheckedChange = onForceAdaptiveChange,
-                            onClick = { onForceAdaptiveChange(!forceAdaptive) }
-                        )
-                    }
-                    SettingRow(
-                        icon = Icons.Default.Lightbulb,
-                        title = stringResource(R.string.amoled_theme),
-                        hasSwitch = true,
-                        checked = amoledTheme,
-                        onCheckedChange = {
-                            onAmoledThemeChange(it)
-                            scope.launch {
-                                sheetState.hide()
-                                if (!sheetState.isVisible) showMenu = false
-                            }
-                        },
-                        onClick = {
-                            onAmoledThemeChange(!amoledTheme)
-                            scope.launch {
-                                sheetState.hide()
-                                if (!sheetState.isVisible) showMenu = false
-                            }
-                        }
-                    )
-                    SettingRow(
-                        icon = Icons.Default.Info,
-                        title = stringResource(R.string.about_app),
-                        onClick = {
-                            showMenu = false
-                            navigator.navigate(NavRoute.AboutApp)
-                        }
-                    )
-                }
-            }
         }
     }
 }

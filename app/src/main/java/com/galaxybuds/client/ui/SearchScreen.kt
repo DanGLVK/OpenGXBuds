@@ -26,6 +26,9 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -35,17 +38,20 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -69,9 +75,17 @@ fun SearchScreen(
     onNavigate: (NavRoute) -> Unit,
     viewModel: DeviceViewModel = viewModel()
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var active by rememberSaveable { mutableStateOf(true) }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
+    val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(searchBarState) {
+        snapshotFlow { searchBarState.targetValue }
+            .collect { value ->
+                if (value == SearchBarValue.Collapsed) onBack()
+            }
+    }
 
     val t0 = stringResource(R.string.sound_quality)
     val t1 = stringResource(R.string.equalizer)
@@ -123,16 +137,13 @@ fun SearchScreen(
         }
     }
 
-    SearchBar(
+    ExpandedFullScreenSearchBar(
+        state = searchBarState,
         inputField = {
             SearchBarDefaults.InputField(
-                query = query,
-                onQueryChange = { query = it },
+                textFieldState = queryState,
+                searchBarState = searchBarState,
                 onSearch = { /* Handled by filteredItems */ },
-                expanded = active,
-                // Syncs state only. Calling onBack() here as well would dispatch
-                // goBack twice per dismissal, popping two entries.
-                onExpandedChange = { active = it },
                 placeholder = { Text(stringResource(R.string.search_settings)) },
                 leadingIcon = {
                     IconButton(onClick = onBack) {
@@ -141,19 +152,14 @@ fun SearchScreen(
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
+                        IconButton(onClick = { queryState.clearText() }) {
                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear))
                         }
                     }
                 }
             )
         },
-        expanded = active,
-        onExpandedChange = { 
-            active = it
-            if (!it) onBack()
-        },
-        windowInsets = SearchBarDefaults.windowInsets,
+        windowInsets = { SearchBarDefaults.fullScreenWindowInsets },
         modifier = Modifier.fillMaxWidth()
     ) {
         if (query.isNotEmpty() && filteredItems.isEmpty()) {

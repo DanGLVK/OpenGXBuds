@@ -19,11 +19,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -50,14 +49,29 @@ fun AmbientCustomScreen(
     val maxVolInt = maxVol.toInt()
 
     // Local state for smooth slider movement without Bluetooth lag
-    var localVolL by remember(state.ambientCustomVolL, maxVolInt) {
-        mutableFloatStateOf(state.ambientCustomVolL.coerceIn(0, maxVolInt).toFloat())
+    val volLState = rememberSliderState(
+        value = state.ambientCustomVolL.coerceIn(0, maxVolInt).toFloat(),
+        steps = (maxVolInt - 1).coerceAtLeast(0),
+        trackRange = 0f..maxVol,
+    )
+    val volRState = rememberSliderState(
+        value = state.ambientCustomVolR.coerceIn(0, maxVolInt).toFloat(),
+        steps = (maxVolInt - 1).coerceAtLeast(0),
+        trackRange = 0f..maxVol,
+    )
+    val toneState = rememberSliderState(
+        value = state.ambientCustomTone.coerceIn(0, 4).toFloat(),
+        steps = 3,
+        trackRange = 0f..4f,
+    )
+    LaunchedEffect(state.ambientCustomVolL, maxVolInt) {
+        volLState.value = state.ambientCustomVolL.coerceIn(0, maxVolInt).toFloat()
     }
-    var localVolR by remember(state.ambientCustomVolR, maxVolInt) {
-        mutableFloatStateOf(state.ambientCustomVolR.coerceIn(0, maxVolInt).toFloat())
+    LaunchedEffect(state.ambientCustomVolR, maxVolInt) {
+        volRState.value = state.ambientCustomVolR.coerceIn(0, maxVolInt).toFloat()
     }
-    var localTone by remember(state.ambientCustomTone) {
-        mutableFloatStateOf(state.ambientCustomTone.coerceIn(0, 4).toFloat())
+    LaunchedEffect(state.ambientCustomTone) {
+        toneState.value = state.ambientCustomTone.coerceIn(0, 4).toFloat()
     }
 
     Scaffold(
@@ -90,7 +104,7 @@ fun AmbientCustomScreen(
                         checked = state.ambientCustomEnabled,
                         enabled = state.connected,
                         onCheckedChange = { 
-                            viewModel.setAmbientCustom(it, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt()) 
+                            viewModel.setAmbientCustom(it, volLState.value.roundToInt(), volRState.value.roundToInt(), toneState.value.roundToInt()) 
                         },
                     )
                 }
@@ -114,13 +128,11 @@ fun AmbientCustomScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Slider(
-                            value = localVolL,
-                            onValueChange = { localVolL = it },
+                            state = volLState,
+                            onValueChange = { volLState.value = it },
                             onValueChangeFinished = {
-                                viewModel.setAmbientCustom(state.ambientCustomEnabled, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt())
+                                viewModel.setAmbientCustom(state.ambientCustomEnabled, volLState.value.roundToInt(), volRState.value.roundToInt(), toneState.value.roundToInt())
                             },
-                            valueRange = 0f..maxVol,
-                            steps = (maxVolInt - 1).coerceAtLeast(0),
                             enabled = slidersEnabled,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -133,13 +145,11 @@ fun AmbientCustomScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Slider(
-                            value = localVolR,
-                            onValueChange = { localVolR = it },
+                            state = volRState,
+                            onValueChange = { volRState.value = it },
                             onValueChangeFinished = {
-                                viewModel.setAmbientCustom(state.ambientCustomEnabled, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt())
+                                viewModel.setAmbientCustom(state.ambientCustomEnabled, volLState.value.roundToInt(), volRState.value.roundToInt(), toneState.value.roundToInt())
                             },
-                            valueRange = 0f..maxVol,
-                            steps = (maxVolInt - 1).coerceAtLeast(0),
                             enabled = slidersEnabled,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -158,13 +168,11 @@ fun AmbientCustomScreen(
                         )
                         Spacer(Modifier.height(16.dp))
                         Slider(
-                            value = localTone,
-                            onValueChange = { localTone = it },
+                            state = toneState,
+                            onValueChange = { toneState.value = it },
                             onValueChangeFinished = {
-                                viewModel.setAmbientCustom(state.ambientCustomEnabled, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt())
+                                viewModel.setAmbientCustom(state.ambientCustomEnabled, volLState.value.roundToInt(), volRState.value.roundToInt(), toneState.value.roundToInt())
                             },
-                            valueRange = 0f..4f,
-                            steps = 3,
                             enabled = slidersEnabled,
                             modifier = Modifier.fillMaxWidth()
                         )

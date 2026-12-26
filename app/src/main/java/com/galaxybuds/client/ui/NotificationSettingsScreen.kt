@@ -1,6 +1,7 @@
 package com.galaxybuds.client.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -30,6 +31,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,6 +44,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,22 +54,25 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -88,6 +96,8 @@ import com.galaxybuds.client.notify.NotificationLanguages
 import com.galaxybuds.client.notify.NotificationTest
 import com.galaxybuds.client.state.AppInfo
 import com.galaxybuds.client.state.NotificationViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,12 +117,28 @@ fun NotificationSettingsScreen(
     val allEnabled = remember(apps) { apps.isNotEmpty() && apps.all { it.policy > 0 } }
 
     var expandedPackageName by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val searchTextState = rememberTextFieldState(initialText = searchQuery)
+    val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Collapsed)
     var isSearchActive by rememberSaveable { mutableStateOf(value = false) }
+
+    LaunchedEffect(searchTextState) {
+        snapshotFlow { searchTextState.text.toString() }
+            .distinctUntilChanged()
+            .collect { viewModel.setSearchQuery(it) }
+    }
+
+    LaunchedEffect(isSearchActive) {
+        if (isSearchActive) searchBarState.animateToExpanded()
+        else searchBarState.animateToCollapsed()
+    }
 
     /** Leaving search always drops the filter, so no stale query survives. */
     fun closeSearch() {
         isSearchActive = false
+        searchTextState.clearText()
         viewModel.setSearchQuery("")
+        scope.launch { searchBarState.animateToCollapsed() }
     }
     
     var isPermissionEnabled by remember {
@@ -130,7 +156,8 @@ fun NotificationSettingsScreen(
         val error = NotificationTest.post(context, message)
         NotificationTest.report(
             context,
-            if (error == null) "Test: notification posted" else "Test: post $error",
+            if (error == null) context.getString(R.string.test_notification_posted)
+            else context.getString(R.string.test_notification_failed, error),
             error != null,
         )
     }
@@ -184,9 +211,12 @@ fun NotificationSettingsScreen(
 
     // Leaving the screen must not leave a filter behind: the ViewModel outlives
     // this composable, so the query would still be applied on the next visit and
-    // the list would look inexplicably empty.
+    // the list would look inexplicably empty. Keep it across config changes.
     DisposableEffect(viewModel) {
-        onDispose { viewModel.setSearchQuery("") }
+        onDispose {
+            val changingConfig = (context as? Activity)?.isChangingConfigurations == true
+            if (!changingConfig) viewModel.setSearchQuery("")
+        }
     }
 
     // A restored "search open" flag must not outlive its query.
@@ -247,7 +277,7 @@ fun NotificationSettingsScreen(
                                 android.content.ComponentName(context, "com.galaxybuds.client.notify.NotificationListener").flattenToString()
                             )
                         }
-                        runCatching { context.startActivity(intent) }
+                        val _ = runCatching { context.startActivity(intent) }
                     }
                 ) {
                     Text(stringResource(R.string.open_settings))
@@ -256,16 +286,13 @@ fun NotificationSettingsScreen(
         } else {
             Column(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
                 if (isSearchActive) {
-                    SearchBar(
+                    ExpandedFullScreenSearchBar(
+                        state = searchBarState,
                         inputField = {
                             SearchBarDefaults.InputField(
-                                query = searchQuery,
-                                onQueryChange = { viewModel.setSearchQuery(it) },
+                                textFieldState = searchTextState,
+                                searchBarState = searchBarState,
                                 onSearch = { closeSearch() },
-                                expanded = isSearchActive,
-                                onExpandedChange = { expanded ->
-                                    if (expanded) isSearchActive = true else closeSearch()
-                                },
                                 placeholder = { Text(stringResource(R.string.search)) },
                                 leadingIcon = {
                                     IconButton(onClick = { closeSearch() }) {
@@ -273,17 +300,16 @@ fun NotificationSettingsScreen(
                                     }
                                 },
                                 trailingIcon = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                    if (searchTextState.text.isNotEmpty()) {
+                                        IconButton(onClick = {
+                                            searchTextState.clearText()
+                                            viewModel.setSearchQuery("")
+                                        }) {
                                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear))
                                         }
                                     }
                                 }
                             )
-                        },
-                        expanded = isSearchActive,
-                        onExpandedChange = { expanded ->
-                            if (expanded) isSearchActive = true else closeSearch()
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -299,7 +325,8 @@ fun NotificationSettingsScreen(
                             onPolicyChange = viewModel::updateAppPolicy,
                             onLanguageChange = viewModel::updateAppLanguage,
                             onExpandToggle = { pkg -> expandedPackageName = if (expandedPackageName == pkg) null else pkg },
-                            iconFor = { pkg -> icons[pkg] ?: viewModel.iconFor(pkg) },
+                            icons = icons,
+                            onRequestIcon = viewModel::iconFor,
                         )
                     }
                 }
@@ -321,7 +348,8 @@ fun NotificationSettingsScreen(
                         onPolicyChange = viewModel::updateAppPolicy,
                         onLanguageChange = viewModel::updateAppLanguage,
                         onExpandToggle = { pkg -> expandedPackageName = if (expandedPackageName == pkg) null else pkg },
-                        iconFor = { pkg -> icons[pkg] ?: viewModel.iconFor(pkg) },
+                        icons = icons,
+                        onRequestIcon = viewModel::iconFor,
                         header = {
                             SettingsGroup {
                                 SettingRow(
@@ -383,25 +411,24 @@ private fun TestReadingDialog(
     onDismiss: () -> Unit,
     onRead: (String) -> Unit,
 ) {
-    var message by rememberSaveable { mutableStateOf("") }
+    val messageState = rememberTextFieldState()
+    val hasMessage = messageState.text.isNotBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.test_reading)) },
         text = {
             OutlinedTextField(
-                value = message,
-                onValueChange = { message = it },
+                state = messageState,
                 label = { Text(stringResource(R.string.test_message_hint)) },
-                minLines = 3,
-                maxLines = 6,
+                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 6),
                 modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
             TextButton(
-                onClick = { onRead(message) },
-                enabled = message.isNotBlank()
+                onClick = { onRead(messageState.text.toString()) },
+                enabled = hasMessage
             ) {
                 Text(stringResource(R.string.read_aloud))
             }
@@ -427,7 +454,8 @@ fun AppList(
     onPolicyChange: (String, Int) -> Unit,
     onLanguageChange: (String, String?) -> Unit,
     onExpandToggle: (String) -> Unit,
-    iconFor: (String) -> ImageBitmap?,
+    icons: Map<String, ImageBitmap>,
+    onRequestIcon: (String) -> Unit,
     header: @Composable () -> Unit = {}
 ) {
     if (apps.isEmpty() && !isLoading) {
@@ -469,9 +497,13 @@ fun AppList(
             }
 
             items(apps, key = { it.packageName }) { app ->
+                val icon = icons[app.packageName]
+                LaunchedEffect(app.packageName, icon) {
+                    if (icon == null) onRequestIcon(app.packageName)
+                }
                 AppSettingItem(
                     app = app,
-                    icon = iconFor(app.packageName),
+                    icon = icon,
                     enabled = masterEnabled,
                     readWhileUsingPhone = readWhileUsingPhone,
                     isExpanded = expandedPackageName == app.packageName,
@@ -513,27 +545,7 @@ fun AppSettingItem(
         enabled = enabled
     ) {
         ListItem(
-            headlineContent = { Text(app.label) },
-            supportingContent = { 
-                Column {
-                    val policyText = when (app.policy) {
-                        1 -> stringResource(R.string.read_summary)
-                        2 -> stringResource(R.string.read_full)
-                        else -> stringResource(R.string.not_reading)
-                    }
-                    Text(
-                        text = policyText,
-                        color = if (actualReading) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (suppressedByPhoneUse) {
-                        Text(
-                            text = stringResource(R.string.suppressed_by_phone_use),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            },
+            modifier = Modifier.clickable(enabled = enabled) { onExpandToggle() },
             leadingContent = {
                 if (icon != null) {
                     Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(40.dp))
@@ -557,8 +569,28 @@ fun AppSettingItem(
                     )
                 }
             },
+            supportingContent = {
+                Column {
+                    val policyText = when (app.policy) {
+                        1 -> stringResource(R.string.read_summary)
+                        2 -> stringResource(R.string.read_full)
+                        else -> stringResource(R.string.not_reading)
+                    }
+                    Text(
+                        text = policyText,
+                        color = if (actualReading) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (suppressedByPhoneUse) {
+                        Text(
+                            text = stringResource(R.string.suppressed_by_phone_use),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            modifier = Modifier.clickable(enabled = enabled) { onExpandToggle() }
+            content = { Text(app.label) },
         )
         
         AnimatedVisibility(visible = isExpanded && enabled) {
@@ -589,10 +621,10 @@ fun AppSettingItem(
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp)
                         ListItem(
-                            headlineContent = { Text(stringResource(R.string.app_language)) },
+                            modifier = Modifier.clickable(enabled = enabled) { showLanguagePicker = true },
                             supportingContent = { Text(languageLabel) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clickable(enabled = enabled) { showLanguagePicker = true }
+                            content = { Text(stringResource(R.string.app_language)) },
                         )
                     }
                 }
@@ -657,7 +689,7 @@ private fun LanguageRow(
     onClick: () -> Unit,
 ) {
     ListItem(
-        headlineContent = { Text(label) },
+        modifier = Modifier.clickable(onClick = onClick),
         trailingContent = if (selected) {
             {
                 Icon(
@@ -668,6 +700,6 @@ private fun LanguageRow(
             }
         } else null,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClick = onClick)
+        content = { Text(label) },
     )
 }

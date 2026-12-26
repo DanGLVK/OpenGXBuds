@@ -55,7 +55,6 @@ fun AboutAppScreen(
     onLogsClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val stepsString = stringResource(R.string.adaptive_layout_steps)
     val unlockedString = stringResource(R.string.adaptive_layout_unlocked_toast)
     val lockedString = stringResource(R.string.adaptive_layout_locked_toast)
 
@@ -128,7 +127,7 @@ fun AboutAppScreen(
                     if (tapCount in 4..6) {
                         Toast.makeText(
                             context,
-                            stepsString.format(7 - tapCount),
+                            context.getString(R.string.adaptive_layout_steps, 7 - tapCount),
                             Toast.LENGTH_SHORT
                         ).show()
                     } else if (tapCount >= 7) {
@@ -194,17 +193,17 @@ fun AboutAppScreen(
                 
                 CreditItem(
                     name = "Tim Schneeberger",
-                    description = "Galaxy Buds Client protocol base",
+                    description = stringResource(R.string.credit_tim_desc),
                     onClick = {
-                        runCatching {
+                        val _ = runCatching {
                             val intent = Intent(Intent.ACTION_VIEW, "https://github.com/timschneeb/GalaxyBudsClient".toUri())
                             context.startActivity(intent)
                         }
                     }
                 )
                 CreditItem(
-                    name = "Community Contributors",
-                    description = "UI Design & Android implementation"
+                    name = stringResource(R.string.credit_community_name),
+                    description = stringResource(R.string.credit_community_desc),
                 )
             }
             

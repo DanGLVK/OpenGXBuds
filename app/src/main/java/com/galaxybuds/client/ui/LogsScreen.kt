@@ -53,7 +53,9 @@ import com.galaxybuds.client.R
 import com.galaxybuds.client.log.AppLog
 import com.galaxybuds.client.log.LogEntry
 import com.galaxybuds.client.log.LogLevel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,6 +100,20 @@ fun LogsScreen(onBack: () -> Unit) {
         }
     }
 
+    fun exportAndCopy(errorsOnly: Boolean, confirmation: String) {
+        scope.launch {
+            val text = withContext(Dispatchers.Default) { AppLog.exportText(errorsOnly = errorsOnly) }
+            copy(text, confirmation)
+        }
+    }
+
+    val timeFormatter = remember {
+        object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat =
+                SimpleDateFormat(TIME_PATTERN, Locale.ROOT)
+        }
+    }
+
     Scaffold(
         contentWindowInsets = BodyWindowInsets,
         topBar = {
@@ -113,7 +129,7 @@ fun LogsScreen(onBack: () -> Unit) {
                 },
                 actions = {
                     IconButton(
-                        onClick = { copy(AppLog.exportText(), copiedLabel) },
+                        onClick = { exportAndCopy(errorsOnly = false, copiedLabel) },
                         enabled = entries.isNotEmpty(),
                     ) {
                         Icon(
@@ -140,54 +156,54 @@ fun LogsScreen(onBack: () -> Unit) {
             return@Scaffold
         }
 
-        SelectionContainer {
-            Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-                Text(
-                    text = stringResource(R.string.logs_summary, entries.size, errorCount),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                )
+        Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+            Text(
+                text = stringResource(R.string.logs_summary, entries.size, errorCount),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
 
-                // Kept out of the scrolling list: when something is failing, the
-                // one-tap "copy errors" must be reachable without hunting for it.
-                if (errorCount > 0) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                        shape = MaterialTheme.shapes.medium,
+            // Kept out of the scrolling list: when something is failing, the
+            // one-tap "copy errors" must be reachable without hunting for it.
+            if (errorCount > 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Text(
+                            text = stringResource(R.string.logs_error_count, errorCount),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                exportAndCopy(errorsOnly = true, copiedErrorsLabel)
+                            },
                         ) {
-                            Text(
-                                text = stringResource(R.string.logs_error_count, errorCount),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(
-                                onClick = {
-                                    copy(AppLog.exportText(errorsOnly = true), copiedErrorsLabel)
-                                },
-                            ) {
-                                Text(stringResource(R.string.logs_copy_errors))
-                            }
+                            Text(stringResource(R.string.logs_copy_errors))
                         }
                     }
                 }
+            }
 
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    // The list runs behind the transparent navigation bar.
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        bottom = navigationBarInset(),
-                    ),
-                ) {
-                    items(visible) { entry -> LogRow(entry) }
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                // The list runs behind the transparent navigation bar.
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    bottom = navigationBarInset(),
+                ),
+            ) {
+                items(visible) { entry ->
+                    LogRow(entry, timeFormatter)
                 }
             }
         }
@@ -219,14 +235,14 @@ fun LogsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun LogRow(entry: LogEntry) {
+private fun LogRow(entry: LogEntry, timeFormatter: ThreadLocal<SimpleDateFormat>) {
     val levelColor = when (entry.level) {
         LogLevel.ERROR -> MaterialTheme.colorScheme.error
         LogLevel.WARN -> MaterialTheme.colorScheme.tertiary
         LogLevel.INFO -> MaterialTheme.colorScheme.onSurface
     }
-    val time = remember(entry.timestamp) {
-        SimpleDateFormat(TIME_PATTERN, Locale.ROOT).format(Date(entry.timestamp))
+    val time = remember(entry.timestamp, timeFormatter) {
+        timeFormatter.get()?.format(Date(entry.timestamp)).orEmpty()
     }
 
     Column(
@@ -251,12 +267,14 @@ private fun LogRow(entry: LogEntry) {
             )
         }
         Spacer(Modifier.height(2.dp))
-        Text(
-            text = entry.message,
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            color = levelColor,
-        )
+        SelectionContainer {
+            Text(
+                text = entry.message,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = levelColor,
+            )
+        }
     }
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),

@@ -290,4 +290,9 @@
     <string name="tips_and_manual_empty">Nenhuma dica ou manual está incluído nesta compilação.</string>
     <string name="mute_earbud">Silenciar fone</string>
     <string name="unmute_earbud">Reativar som do fone</string>
+    <string name="credit_tim_desc">Base de protocolo do Galaxy Buds Client</string>
+    <string name="credit_community_name">Contribuidores da comunidade</string>
+    <string name="credit_community_desc">Design de interface e implementação Android</string>
+    <string name="test_notification_posted">Teste: notificação publicada</string>
+    <string name="test_notification_failed">Teste: falha ao publicar (%1$s)</string>
 </resources>

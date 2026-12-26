@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -18,10 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -38,7 +37,13 @@ fun RenameDialog(
     onCancel: () -> Unit,
     onSuccessDismiss: () -> Unit,
 ) {
-    var name by rememberSaveable(state.visible, state.currentName) { mutableStateOf(state.currentName) }
+    val nameState = rememberTextFieldState(initialText = state.currentName)
+    LaunchedEffect(state.visible, state.currentName) {
+        if (state.visible && state.currentName.isNotEmpty() && nameState.text.isEmpty()) {
+            nameState.setTextAndPlaceCursorAtEnd(state.currentName)
+        }
+    }
+    val name = nameState.text.toString()
     val maxBytes = state.maxBytes
     val nameBytes = name.toByteArray(Charsets.UTF_8).size
     val tooLong = maxBytes != null && nameBytes > maxBytes
@@ -76,22 +81,19 @@ fun RenameDialog(
                             )
                         }
                         OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it },
+                            state = nameState,
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.rename_label)) },
                             placeholder = { Text(stringResource(R.string.rename_hint)) },
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             enabled = !state.submitting,
                             isError = state.error == RenameError.InvalidName || tooLong,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    if (!state.submitting && name.isNotEmpty() && !tooLong) {
-                                        onSubmit(name)
-                                    }
+                            onKeyboardAction = {
+                                if (!state.submitting && name.isNotEmpty() && !tooLong) {
+                                    onSubmit(name)
                                 }
-                            ),
+                            },
                             supportingText = if (maxBytes != null) {
                                 {
                                     Text(

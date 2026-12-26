@@ -20,11 +20,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +49,14 @@ fun AccessibilityScreen(
     val supportsAmbientCustomize = spec?.supports(Features.AmbientCustomize) == true
     
     // Local state for smooth movement
-    var localBalance by remember(state.soundBalance) { mutableFloatStateOf(state.soundBalance.toFloat()) }
+    val balanceState = rememberSliderState(
+        value = state.soundBalance.toFloat(),
+        steps = 31,
+        trackRange = 0f..32f,
+    )
+    LaunchedEffect(state.soundBalance) {
+        balanceState.value = state.soundBalance.toFloat()
+    }
 
     Scaffold(
         contentWindowInsets = BodyWindowInsets,
@@ -84,18 +90,16 @@ fun AccessibilityScreen(
                     
                     // Value range for Buds hardware is 0..32, middle is 16
                     Slider(
-                        value = localBalance,
-                        onValueChange = { localBalance = it },
+                        state = balanceState,
+                        onValueChange = { balanceState.value = it },
                         onValueChangeFinished = {
-                            viewModel.setSoundBalance(localBalance.roundToInt())
+                            viewModel.setSoundBalance(balanceState.value.roundToInt())
                         },
                         enabled = state.connected,
-                        valueRange = 0f..32f,
-                        steps = 31,
                         modifier = Modifier.fillMaxWidth()
                     )
                     
-                    val displayBalance = localBalance.roundToInt()
+                    val displayBalance = balanceState.value.roundToInt()
                     val leftPercent = ((32 - displayBalance) / 32f * 100).roundToInt()
                     val rightPercent = (displayBalance / 32f * 100).roundToInt()
                     
