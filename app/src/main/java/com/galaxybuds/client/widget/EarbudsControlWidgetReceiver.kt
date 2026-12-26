@@ -116,6 +116,7 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
         } else {
             manager.getAppWidgetIds(ComponentName(appContext, EarbudsControlWidgetReceiver::class.java))
         }
+        val previousMode = WidgetSnapshot.read(appContext).noiseMode
         if (mode != null) {
             val applied = WidgetActions.setNoiseMode(appContext, mode)
             Log.i(
@@ -124,7 +125,12 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
             )
         }
         for (widgetId in ids) {
-            ExperimentalWidgetRenderer.updateWidget(appContext, manager, widgetId)
+            ExperimentalWidgetRenderer.updateWidget(
+                context = appContext,
+                appWidgetManager = manager,
+                widgetId = widgetId,
+                previousModeOverride = previousMode,
+            )
         }
     }
 

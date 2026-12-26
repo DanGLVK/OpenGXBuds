@@ -72,17 +72,21 @@ library or Wear widget classes are used.
 - Captured state branches are ordered with the current mode as branch 0 and
   tile click actions are remapped to those branch indices, so a fresh document
   never shows a one-frame Off highlight before its initial state is applied.
-- The active tile/pill highlight uses a 280ms alpha fade drawn inside a
-  RemoteCanvas (modifier alpha/background animations do not tick reliably).
-  Its target is modeState == branch so hidden branches do not pre-finish. The
-  canvas icon color crossfades with the same alpha; RemoteText cannot evaluate
-  an animated color alpha, so labels use the static active tile color. Mode
-  changes start the highlight at 55% opacity and the receiver re-renders a fresh
-  document with the new mode as branch 0, avoiding blank state-layout branches.
-- Connected/disconnected changes use a localized animation instead of a
-  full-widget overlay: battery arcs animate down to empty on disconnect and
-  fill from zero on connect, and the active highlight fades in on connect. Debug
-  builds support a simulation broadcast to test this without disconnecting:
+- Mode buttons use a shared RemoteCanvas track: one ice-blue pill slides
+  linearly between the three slots over 260ms, driven by the same animated
+  selection progress that crossfades icon/label colors. The row overlays
+  clickable slots with touch-down/up/cancel press scale (~96%) plus ripple.
+  RemoteText cannot evaluate animated color alpha reliably, so button icons,
+  labels, and battery readouts are drawn in RemoteCanvas (labels use
+  drawAnchoredText with fontFeatureSettings="tnum"). Mode changes render a
+  fresh document with the new mode as branch 0 to avoid blank branch switches.
+- Connected/disconnected changes use one 300ms ease-out connection float
+  driving every surface: battery arcs bind normalized animated levels times the
+  connection float to their sweep angles (radial fill/drain), canvas battery
+  labels crossfade numeric percentages toward hyphens with tabular figures,
+  the status dot fades with a slow connected pulse, and the mode highlight dims
+  with it. Charging arcs also carry a gentle travelling highlight. Debug builds
+  support a simulation broadcast to test this without disconnecting:
   adb shell am broadcast -a com.galaxybuds.client.widget.ACTION_SIMULATE_CONNECTION
   --ez simulated_connected false -n com.galaxybuds.client/.widget.EarbudsControlWidgetReceiver
   (use true to reconnect).
