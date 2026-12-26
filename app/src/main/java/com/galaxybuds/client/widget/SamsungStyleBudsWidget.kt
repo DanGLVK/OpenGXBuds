@@ -10,11 +10,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -26,9 +26,6 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.color.ColorProvider as DayNightColorProvider
-import androidx.glance.state.GlanceStateDefinition
-import androidx.glance.state.PreferencesGlanceStateDefinition
-import androidx.datastore.preferences.core.Preferences
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -40,26 +37,23 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
-import androidx.glance.text.TextAlign
 import androidx.glance.unit.ColorProvider
 import com.galaxybuds.client.MainActivity
 import com.galaxybuds.client.R
 import com.galaxybuds.client.core.NoiseControlMode
 
-// Palette sampled from Samsung's One UI 7/8 widget resources:
-// #FFFFFF/#010101 card, #252525/#FAFAFA text, #387AFF accent, translucent
-// inactive circles, and 20dp card radius.
-private val OneUiBg = DayNightColorProvider(Color(0xFFFFFFFF), Color(0xFF010101))
-private val OneUiText = DayNightColorProvider(Color(0xFF252525), Color(0xFFFAFAFA))
+// Palette and geometry sampled from Samsung's One UI 7/8 widget preview:
+// card #FCFCFF / #333334, 20dp corners, text #010102 / #FAFAFA, solid
+// #387AFF quick-control circles, 16dp side padding, ~26dp bottom space.
+private val OneUiBg = DayNightColorProvider(Color(0xFFFCFCFF), Color(0xFF333334))
+private val OneUiText = DayNightColorProvider(Color(0xFF010102), Color(0xFFFAFAFA))
 private val OneUiTextSecondary = DayNightColorProvider(Color(0x80252525), Color(0xFF999999))
-private val OneUiButtonOff = DayNightColorProvider(Color(0x1F000000), Color(0x26FCFCFF))
-private val OneUiAccent = DayNightColorProvider(Color(0xFF387AFF), Color(0xFF5C8FFF))
+private val OneUiAccent = DayNightColorProvider(Color(0xFF387AFF), Color(0xFF387AFF))
 private val OneUiOnAccent = ColorProvider(Color(0xFFFFFFFF))
-
-private const val MODE_ANC = "NoiseReduction"
-private const val MODE_OFF = "Off"
-private const val MODE_AMBIENT = "AmbientSound"
+private val OneUiLow = DayNightColorProvider(Color(0xFFD93025), Color(0xFFFF6B6B))
 
 class SamsungStyleBudsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SamsungStyleBudsWidget()
@@ -137,10 +131,12 @@ private fun SamsungDisconnected(
 ) {
     val name = snapshot.deviceName.takeIf { it.isNotBlank() } ?: labels.disconnected
     when {
-        large -> Column(modifier = modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
+        large -> Column(
+            modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 26.dp),
+        ) {
             WText(name, 16.sp, OneUiText, FontWeight.Bold, maxLines = 1)
             Spacer(GlanceModifier.height(2.dp))
-            WText(labels.disconnected, 12.sp, OneUiTextSecondary, FontWeight.Medium)
+            WText(labels.disconnected, 12.sp, OneUiTextSecondary, FontWeight.Normal)
         }
         tile -> Column(
             modifier = modifier.padding(8.dp),
@@ -149,28 +145,20 @@ private fun SamsungDisconnected(
         ) {
             WText(name, 14.sp, OneUiText, FontWeight.Bold, maxLines = 1)
             Spacer(GlanceModifier.height(2.dp))
-            WText(labels.disconnected, 12.sp, OneUiTextSecondary, FontWeight.Medium)
+            WText(labels.disconnected, 12.sp, OneUiTextSecondary, FontWeight.Normal)
         }
-        wide -> Column(
+        wide || !tile -> Column(
             modifier = modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WText(name, 13.sp, OneUiText, FontWeight.Bold, maxLines = 1)
             Spacer(GlanceModifier.height(2.dp))
-            WText(labels.tapConnect, 11.sp, OneUiTextSecondary, FontWeight.Medium)
-        }
-        else -> Column(
-            modifier = modifier.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            WText(name, 13.sp, OneUiText, FontWeight.Bold, maxLines = 1)
-            Spacer(GlanceModifier.height(2.dp))
-            WText(labels.tapConnect, 11.sp, OneUiTextSecondary, FontWeight.Medium)
+            WText(labels.tapConnect, 11.sp, OneUiTextSecondary, FontWeight.Normal)
         }
     }
 }
 
-/** Samsung 2x1: one noise-control circle + two text battery rows. */
+/** Samsung 2x1: one solid blue noise-control circle + two text battery rows. */
 @Composable
 private fun SamsungSmallLayout(modifier: GlanceModifier, snapshot: WidgetSnapshot, labels: WidgetLabels) {
     val mode = snapshot.noiseMode
@@ -181,7 +169,6 @@ private fun SamsungSmallLayout(modifier: GlanceModifier, snapshot: WidgetSnapsho
         OneUiCircle(
             iconRes = oneUiNoiseIcon(mode),
             diameter = 40.dp,
-            active = mode != NoiseControlMode.Off,
             action = actionRunCallback<CycleNoiseModeAction>(),
         )
         Spacer(GlanceModifier.width(8.dp))
@@ -195,12 +182,12 @@ private fun SamsungSmallLayout(modifier: GlanceModifier, snapshot: WidgetSnapsho
     }
 }
 
-/** Samsung 2x2: centered title + battery text + two quick-control circles. */
+/** Samsung 2x2: centered title + battery text + two solid blue quick controls. */
 @Composable
 private fun SamsungTileLayout(modifier: GlanceModifier, snapshot: WidgetSnapshot, labels: WidgetLabels) {
     val mode = snapshot.noiseMode
     Column(
-        modifier = modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+        modifier = modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
@@ -224,27 +211,27 @@ private fun SamsungTileLayout(modifier: GlanceModifier, snapshot: WidgetSnapshot
         }
         Spacer(GlanceModifier.defaultWeight())
         Row(
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Spacer(GlanceModifier.defaultWeight())
             OneUiCircle(
                 iconRes = oneUiNoiseIcon(mode),
                 diameter = 42.dp,
-                active = mode != NoiseControlMode.Off,
                 action = actionRunCallback<CycleNoiseModeAction>(),
             )
-            Spacer(GlanceModifier.width(22.dp))
+            Spacer(GlanceModifier.defaultWeight())
             OneUiCircle(
                 iconRes = R.drawable.widget_oneui_touch,
                 diameter = 42.dp,
-                active = snapshot.touchpadLocked,
                 action = actionRunCallback<ToggleTouchpadLockAction>(),
             )
+            Spacer(GlanceModifier.defaultWeight())
         }
     }
 }
 
-/** Samsung 4x1 (and 3x1): noise + touch quick controls, then title/battery text. */
+/** Samsung 4x1 (and 3x1): two solid blue quick controls + title/battery text. */
 @Composable
 private fun SamsungWideLayout(
     modifier: GlanceModifier,
@@ -253,7 +240,7 @@ private fun SamsungWideLayout(
     compact: Boolean,
 ) {
     val mode = snapshot.noiseMode
-    val circle = if (compact) 34.dp else 38.dp
+    val circle = if (compact) 36.dp else 40.dp
     Row(
         modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -261,17 +248,15 @@ private fun SamsungWideLayout(
         OneUiCircle(
             iconRes = oneUiNoiseIcon(mode),
             diameter = circle,
-            active = mode != NoiseControlMode.Off,
             action = actionRunCallback<CycleNoiseModeAction>(),
         )
-        Spacer(GlanceModifier.width(6.dp))
+        Spacer(GlanceModifier.width(10.dp))
         OneUiCircle(
             iconRes = R.drawable.widget_oneui_touch,
             diameter = circle,
-            active = snapshot.touchpadLocked,
             action = actionRunCallback<ToggleTouchpadLockAction>(),
         )
-        Spacer(GlanceModifier.width(8.dp))
+        Spacer(GlanceModifier.width(10.dp))
         Column(
             modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>()),
         ) {
@@ -282,16 +267,16 @@ private fun SamsungWideLayout(
                     "L ${snapshot.leftPct}% · R ${snapshot.rightPct}%",
                     10.sp,
                     OneUiText,
-                    FontWeight.Medium,
+                    FontWeight.Normal,
                     maxLines = 1,
                 )
             } else {
                 OneUiBatteryLine(
                     snapshot = snapshot,
                     labels = labels,
-                    textSize = 11.sp,
+                    textSize = 12.sp,
                     includeCase = true,
-                    boltSize = 10.dp,
+                    boltSize = 11.dp,
                     modifier = GlanceModifier,
                 )
             }
@@ -299,12 +284,13 @@ private fun SamsungWideLayout(
     }
 }
 
-/** Samsung 4x2: title + battery text + three labeled noise-mode circles. */
+/** Samsung 4x2: top-left title + battery line, two large blue circles below. */
 @Composable
 private fun SamsungLargeLayout(modifier: GlanceModifier, snapshot: WidgetSnapshot, labels: WidgetLabels) {
     val mode = snapshot.noiseMode
-    val ancActive = mode == NoiseControlMode.NoiseReduction || mode == NoiseControlMode.Adaptive
-    Column(modifier = modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 26.dp),
+    ) {
         Column(
             modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>()),
         ) {
@@ -322,39 +308,21 @@ private fun SamsungLargeLayout(modifier: GlanceModifier, snapshot: WidgetSnapsho
         Spacer(GlanceModifier.defaultWeight())
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            OneUiLabeledOption(
-                iconRes = oneUiNoiseIcon(NoiseControlMode.NoiseReduction),
-                diameter = 42.dp,
-                active = ancActive,
-                action = actionRunCallback<SetNoiseModeAction>(
-                    actionParametersOf(KEY_NOISE_MODE to MODE_ANC)
-                ),
-                label = labels.anc,
-                modifier = GlanceModifier.defaultWeight(),
+            Spacer(GlanceModifier.defaultWeight())
+            OneUiCircle(
+                iconRes = oneUiNoiseIcon(mode),
+                diameter = 46.dp,
+                action = actionRunCallback<CycleNoiseModeAction>(),
             )
-            OneUiLabeledOption(
-                iconRes = oneUiNoiseIcon(NoiseControlMode.Off),
-                diameter = 42.dp,
-                active = mode == NoiseControlMode.Off,
-                action = actionRunCallback<SetNoiseModeAction>(
-                    actionParametersOf(KEY_NOISE_MODE to MODE_OFF)
-                ),
-                label = labels.off,
-                modifier = GlanceModifier.defaultWeight(),
+            Spacer(GlanceModifier.defaultWeight())
+            OneUiCircle(
+                iconRes = R.drawable.widget_oneui_touch,
+                diameter = 46.dp,
+                action = actionRunCallback<ToggleTouchpadLockAction>(),
             )
-            OneUiLabeledOption(
-                iconRes = oneUiNoiseIcon(NoiseControlMode.AmbientSound),
-                diameter = 42.dp,
-                active = mode == NoiseControlMode.AmbientSound,
-                action = actionRunCallback<SetNoiseModeAction>(
-                    actionParametersOf(KEY_NOISE_MODE to MODE_AMBIENT)
-                ),
-                label = labels.ambient,
-                modifier = GlanceModifier.defaultWeight(),
-            )
+            Spacer(GlanceModifier.defaultWeight())
         }
     }
 }
@@ -373,7 +341,7 @@ private fun OneUiBatteryLine(
             oneUiBatteryText(snapshot, labels, includeCase),
             textSize,
             OneUiText,
-            FontWeight.Medium,
+            FontWeight.Normal,
             maxLines = 1,
         )
         if (includeCase && snapshot.casePct > 0 && snapshot.caseCharging) {
@@ -386,7 +354,7 @@ private fun OneUiBatteryLine(
 @Composable
 private fun OneUiCaseLine(snapshot: WidgetSnapshot, labels: WidgetLabels, textSize: TextUnit, boltSize: Dp) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        WText("${labels.case} ${snapshot.casePct}%", textSize, OneUiText, FontWeight.Medium, maxLines = 1)
+        WText("${labels.case} ${snapshot.casePct}%", textSize, OneUiText, FontWeight.Normal, maxLines = 1)
         if (snapshot.caseCharging) {
             Spacer(GlanceModifier.width(3.dp))
             WIcon(R.drawable.widget_bolt, boltSize, OneUiAccent)
@@ -404,48 +372,20 @@ private fun oneUiBatteryText(snapshot: WidgetSnapshot, labels: WidgetLabels, inc
 }
 
 @Composable
-private fun OneUiLabeledOption(
-    iconRes: Int,
-    diameter: Dp,
-    active: Boolean,
-    action: Action,
-    label: String,
-    modifier: GlanceModifier = GlanceModifier,
-) {
-    Column(
-        modifier = modifier.clickable(action),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        OneUiCircle(iconRes = iconRes, diameter = diameter, active = active)
-        Spacer(GlanceModifier.height(5.dp))
-        WText(
-            label,
-            10.sp,
-            OneUiText,
-            FontWeight.Medium,
-            maxLines = 2,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
 private fun OneUiCircle(
     iconRes: Int,
     diameter: Dp,
-    active: Boolean,
-    action: Action? = null,
-    modifier: GlanceModifier = GlanceModifier,
+    action: Action,
 ) {
-    var boxModifier = modifier
-        .size(diameter)
-        .background(if (active) OneUiAccent else OneUiButtonOff)
-        .cornerRadius(diameter / 2f)
-    if (action != null) {
-        boxModifier = boxModifier.clickable(action)
-    }
-    Box(modifier = boxModifier, contentAlignment = Alignment.Center) {
-        WIcon(iconRes, diameter * 0.52f, if (active) OneUiOnAccent else OneUiText)
+    Box(
+        modifier = GlanceModifier
+            .size(diameter)
+            .background(OneUiAccent)
+            .cornerRadius(diameter / 2f)
+            .clickable(action),
+        contentAlignment = Alignment.Center,
+    ) {
+        WIcon(iconRes, diameter * 0.48f, OneUiOnAccent)
     }
 }
 
@@ -456,4 +396,4 @@ private fun oneUiNoiseIcon(mode: NoiseControlMode): Int = when (mode) {
 }
 
 private fun oneUiPct(pct: Int): ColorProvider =
-    if (pct < 20) DayNightColorProvider(Color(0xFFD93025), Color(0xFFFF6B6B)) else OneUiText
+    if (pct < 20) OneUiLow else OneUiText
