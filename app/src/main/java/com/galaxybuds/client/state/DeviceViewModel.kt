@@ -887,6 +887,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             if (previous.batteryL != newState.batteryL ||
                 previous.batteryR != newState.batteryR ||
                 previous.batteryCase != newState.batteryCase ||
+                previous.isLeftCharging != newState.isLeftCharging ||
+                previous.isRightCharging != newState.isRightCharging ||
+                previous.isCaseCharging != newState.isCaseCharging ||
                 previous.leftImage != leftImg ||
                 previous.rightImage != rightImg
             ) {
@@ -895,6 +898,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                         it["battL"] = newState.batteryL?.toString()
                         it["battR"] = newState.batteryR?.toString()
                         it["battCase"] = newState.batteryCase?.toString()
+                        it["chgL"] = newState.isLeftCharging.toString()
+                        it["chgR"] = newState.isRightCharging.toString()
+                        it["caseCharging"] = newState.isCaseCharging.toString()
                         it["leftImg"] = leftImg
                         it["rightImg"] = rightImg
                     }

@@ -1671,28 +1671,33 @@ private fun RemoteDrawScope.drawArcBolt(
     sx: RemoteFloat,
     sy: RemoteFloat,
 ) {
-    val bolt = RemotePaint().apply {
-        style = RemotePaintingStyle.Stroke
-        strokeWidth = sx * 1.6f
-        strokeCap = RemoteStrokeCap.Round
-        strokeJoin = RemoteStrokeJoin.Round
-        color = RtArcGreen
+    scale(sx, sy, pivot = RemoteOffset(0f.rf, 0f.rf)) {
+        val boltPath = remotePath {
+            moveTo(31.7f.rf, 14.8f.rf)
+            lineTo(28.3f.rf, 20.4f.rf)
+            lineTo(30.7f.rf, 20.4f.rf)
+            lineTo(29.7f.rf, 24.4f.rf)
+            lineTo(33.1f.rf, 18.8f.rf)
+            lineTo(30.7f.rf, 18.8f.rf)
+            close()
+        }
+        drawPath(
+            boltPath,
+            RemotePaint().apply {
+                style = RemotePaintingStyle.Fill
+                color = RtArcGreen
+            },
+        )
+        drawPath(
+            boltPath,
+            RemotePaint().apply {
+                style = RemotePaintingStyle.Stroke
+                strokeWidth = 0.8f.rf
+                strokeJoin = RemoteStrokeJoin.Round
+                color = palette.bg
+            },
+        )
     }
-    drawLine(
-        paint = bolt,
-        start = RemoteOffset(sx * 31.2f, sy * 14.8f),
-        end = RemoteOffset(sx * 28.6f, sy * 19.8f),
-    )
-    drawLine(
-        paint = bolt,
-        start = RemoteOffset(sx * 28.6f, sy * 19.8f),
-        end = RemoteOffset(sx * 31.0f, sy * 19.8f),
-    )
-    drawLine(
-        paint = bolt,
-        start = RemoteOffset(sx * 31.0f, sy * 19.8f),
-        end = RemoteOffset(sx * 29.7f, sy * 24.0f),
-    )
 }
 
 // ---------------------------------------------------------------------------
