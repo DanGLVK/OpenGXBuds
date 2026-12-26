@@ -435,10 +435,18 @@ private enum class RemoteArcKind { Left, Right, Case }
 private fun remoteTextUnit(value: Float): RemoteTextUnit =
     RemoteTextUnit(RemoteFloat(value), TextUnitType.Sp)
 
-private fun initialWidgetState(mode: NoiseControlMode): Int = when (mode) {
-    NoiseControlMode.Off -> 0
-    NoiseControlMode.AmbientSound -> 1
-    NoiseControlMode.NoiseReduction, NoiseControlMode.Adaptive -> 2
+private fun tileModeForNoiseMode(mode: NoiseControlMode): TileMode = when (mode) {
+    NoiseControlMode.Off -> TileMode.Off
+    NoiseControlMode.AmbientSound -> TileMode.Ambient
+    NoiseControlMode.NoiseReduction, NoiseControlMode.Adaptive -> TileMode.Anc
+}
+
+// Fresh state-layout documents can render branch 0 for one frame before the
+// initial RemoteInt value is applied. Always place the captured current mode
+// first, and map click actions to the resulting branch indices.
+private fun remoteModeOrder(mode: NoiseControlMode): List<TileMode> {
+    val active = tileModeForNoiseMode(mode)
+    return listOf(active) + TileMode.entries.filter { it != active }
 }
 
 private fun shortLabel(mode: TileMode, labels: WidgetLabels): String = when (mode) {
@@ -491,9 +499,8 @@ private fun RemoteComposeEarbudsContent(
 ) {
     val palette = paletteFor(night)
     val connected = snapshot.connected
-    val modeState: MutableRemoteInt = remember {
-        MutableRemoteInt(initialWidgetState(snapshot.noiseMode))
-    }
+    val modeState: MutableRemoteInt = remember { MutableRemoteInt(0) }
+    val branchOrder = remoteModeOrder(snapshot.noiseMode)
     val pulseToggle: MutableRemoteBoolean = remember { MutableRemoteBoolean(false) }
     val openAppAction = rememberPendingIntentAction { context ->
         buildOpenAppPendingIntent(context, widgetId)
@@ -506,7 +513,7 @@ private fun RemoteComposeEarbudsContent(
             previousPcts = previousPcts,
             branchKey = stateIndex,
         )
-        val currentTileMode = TileMode.entries.first { it.stateIndex == stateIndex }
+        val currentTileMode = branchOrder[stateIndex]
         val shape = RemoteRoundedCornerShape((spec.radius * scale).rdp)
         var rootModifier = RemoteModifier
             .fillMaxSize()
@@ -616,6 +623,7 @@ private fun RemoteCompact2x1(
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val branchOrder = remoteModeOrder(snapshot.noiseMode)
     val shape = RemoteRoundedCornerShape((16f * s).rdp)
     val pillBg = if (controlsEnabled) palette.activeTileBg else palette.tileBgDim
     val pillFg = if (controlsEnabled) palette.activeTileIcon else palette.tileIconDim
@@ -631,7 +639,7 @@ private fun RemoteCompact2x1(
         }
         pillModifier = pillModifier.clickable(
             combinedAction(
-                valueChangeAction(modeState, nextMode.stateIndex.ri),
+                valueChangeAction(modeState, branchOrder.indexOf(nextMode).ri),
                 valueChangeAction(pulseToggle, !pulseToggle),
                 pending,
             )
@@ -730,6 +738,7 @@ private fun RemoteStrip3x1(
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val branchOrder = remoteModeOrder(snapshot.noiseMode)
     RemoteRow(
         modifier = RemoteModifier
             .fillMaxSize()
@@ -775,7 +784,7 @@ private fun RemoteStrip3x1(
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteNoiseTile(
-                target = TileMode.Off, active = controlsEnabled && currentMode == TileMode.Off,
+                target = TileMode.Off, branchIndex = branchOrder.indexOf(TileMode.Off), active = controlsEnabled && currentMode == TileMode.Off,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.width((48f * s).rdp), height = 52f * s,
                 radius = 14f * s, iconSize = 18f * s, labelSize = 9f * s, useShort = true,
@@ -783,7 +792,7 @@ private fun RemoteStrip3x1(
             )
             RemoteBox(RemoteModifier.width((4f * s).rdp).height((1f * s).rdp))
             RemoteNoiseTile(
-                target = TileMode.Ambient, active = controlsEnabled && currentMode == TileMode.Ambient,
+                target = TileMode.Ambient, branchIndex = branchOrder.indexOf(TileMode.Ambient), active = controlsEnabled && currentMode == TileMode.Ambient,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.width((48f * s).rdp), height = 52f * s,
                 radius = 14f * s, iconSize = 18f * s, labelSize = 9f * s, useShort = true,
@@ -791,7 +800,7 @@ private fun RemoteStrip3x1(
             )
             RemoteBox(RemoteModifier.width((4f * s).rdp).height((1f * s).rdp))
             RemoteNoiseTile(
-                target = TileMode.Anc, active = controlsEnabled && currentMode == TileMode.Anc,
+                target = TileMode.Anc, branchIndex = branchOrder.indexOf(TileMode.Anc), active = controlsEnabled && currentMode == TileMode.Anc,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.width((48f * s).rdp), height = 52f * s,
                 radius = 14f * s, iconSize = 18f * s, labelSize = 9f * s, useShort = true,
@@ -818,6 +827,7 @@ private fun RemoteBar4x1(
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val branchOrder = remoteModeOrder(snapshot.noiseMode)
     RemoteRow(
         modifier = RemoteModifier
             .fillMaxSize()
@@ -870,7 +880,7 @@ private fun RemoteBar4x1(
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteNoiseTile(
-                target = TileMode.Off, active = controlsEnabled && currentMode == TileMode.Off,
+                target = TileMode.Off, branchIndex = branchOrder.indexOf(TileMode.Off), active = controlsEnabled && currentMode == TileMode.Off,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.width((58f * s).rdp), height = 54f * s,
                 radius = 15f * s, iconSize = 18f * s, labelSize = 10f * s, useShort = true,
@@ -878,7 +888,7 @@ private fun RemoteBar4x1(
             )
             RemoteBox(RemoteModifier.width((5f * s).rdp).height((1f * s).rdp))
             RemoteNoiseTile(
-                target = TileMode.Ambient, active = controlsEnabled && currentMode == TileMode.Ambient,
+                target = TileMode.Ambient, branchIndex = branchOrder.indexOf(TileMode.Ambient), active = controlsEnabled && currentMode == TileMode.Ambient,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.width((58f * s).rdp), height = 54f * s,
                 radius = 15f * s, iconSize = 18f * s, labelSize = 10f * s, useShort = true,
@@ -886,7 +896,7 @@ private fun RemoteBar4x1(
             )
             RemoteBox(RemoteModifier.width((5f * s).rdp).height((1f * s).rdp))
             RemoteNoiseTile(
-                target = TileMode.Anc, active = controlsEnabled && currentMode == TileMode.Anc,
+                target = TileMode.Anc, branchIndex = branchOrder.indexOf(TileMode.Anc), active = controlsEnabled && currentMode == TileMode.Anc,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.width((58f * s).rdp), height = 54f * s,
                 radius = 15f * s, iconSize = 18f * s, labelSize = 10f * s, useShort = true,
@@ -913,6 +923,7 @@ private fun RemoteSquare2x2(
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val branchOrder = remoteModeOrder(snapshot.noiseMode)
     RemoteColumn(
         modifier = RemoteModifier.fillMaxSize().padding((12f * s).rdp),
     ) {
@@ -974,7 +985,7 @@ private fun RemoteSquare2x2(
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteNoiseTile(
-                target = TileMode.Off, active = controlsEnabled && currentMode == TileMode.Off,
+                target = TileMode.Off, branchIndex = branchOrder.indexOf(TileMode.Off), active = controlsEnabled && currentMode == TileMode.Off,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.weight(1f.rf), height = 54f * s,
                 radius = 14f * s, iconSize = 18f * s, labelSize = 9.5f * s, useShort = true,
@@ -982,7 +993,7 @@ private fun RemoteSquare2x2(
             )
             RemoteBox(RemoteModifier.width((5f * s).rdp).height((1f * s).rdp))
             RemoteNoiseTile(
-                target = TileMode.Ambient, active = controlsEnabled && currentMode == TileMode.Ambient,
+                target = TileMode.Ambient, branchIndex = branchOrder.indexOf(TileMode.Ambient), active = controlsEnabled && currentMode == TileMode.Ambient,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.weight(1f.rf), height = 54f * s,
                 radius = 14f * s, iconSize = 18f * s, labelSize = 9.5f * s, useShort = true,
@@ -990,7 +1001,7 @@ private fun RemoteSquare2x2(
             )
             RemoteBox(RemoteModifier.width((5f * s).rdp).height((1f * s).rdp))
             RemoteNoiseTile(
-                target = TileMode.Anc, active = controlsEnabled && currentMode == TileMode.Anc,
+                target = TileMode.Anc, branchIndex = branchOrder.indexOf(TileMode.Anc), active = controlsEnabled && currentMode == TileMode.Anc,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.weight(1f.rf), height = 54f * s,
                 radius = 14f * s, iconSize = 18f * s, labelSize = 9.5f * s, useShort = true,
@@ -1017,6 +1028,7 @@ private fun RemoteHero4x2(
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val branchOrder = remoteModeOrder(snapshot.noiseMode)
     RemoteColumn(
         modifier = RemoteModifier
             .fillMaxSize()
@@ -1096,7 +1108,7 @@ private fun RemoteHero4x2(
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
             RemoteNoiseTile(
-                target = TileMode.Off, active = controlsEnabled && currentMode == TileMode.Off,
+                target = TileMode.Off, branchIndex = branchOrder.indexOf(TileMode.Off), active = controlsEnabled && currentMode == TileMode.Off,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.weight(1f.rf), height = 56f * s,
                 radius = 18f * s, iconSize = 20f * s, labelSize = 11f * s, useShort = false,
@@ -1104,7 +1116,7 @@ private fun RemoteHero4x2(
             )
             RemoteBox(RemoteModifier.width((10f * s).rdp).height((1f * s).rdp))
             RemoteNoiseTile(
-                target = TileMode.Ambient, active = controlsEnabled && currentMode == TileMode.Ambient,
+                target = TileMode.Ambient, branchIndex = branchOrder.indexOf(TileMode.Ambient), active = controlsEnabled && currentMode == TileMode.Ambient,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.weight(1f.rf), height = 56f * s,
                 radius = 18f * s, iconSize = 20f * s, labelSize = 11f * s, useShort = false,
@@ -1112,7 +1124,7 @@ private fun RemoteHero4x2(
             )
             RemoteBox(RemoteModifier.width((10f * s).rdp).height((1f * s).rdp))
             RemoteNoiseTile(
-                target = TileMode.Anc, active = controlsEnabled && currentMode == TileMode.Anc,
+                target = TileMode.Anc, branchIndex = branchOrder.indexOf(TileMode.Anc), active = controlsEnabled && currentMode == TileMode.Anc,
                 widgetId = widgetId, connected = controlsEnabled, labels = labels, palette = palette,
                 s = s, modifier = RemoteModifier.weight(1f.rf), height = 56f * s,
                 radius = 18f * s, iconSize = 20f * s, labelSize = 11f * s, useShort = false,
@@ -1178,6 +1190,7 @@ private fun RemoteArcColumn(
 @RemoteComposable
 private fun RemoteNoiseTile(
     target: TileMode,
+    branchIndex: Int,
     active: Boolean,
     widgetId: Int,
     connected: Boolean,
@@ -1206,7 +1219,7 @@ private fun RemoteNoiseTile(
         }
         tileModifier = tileModifier.clickable(
             combinedAction(
-                valueChangeAction(modeState, target.stateIndex.ri),
+                valueChangeAction(modeState, branchIndex.ri),
                 valueChangeAction(pulseToggle, !pulseToggle),
                 pending,
             )

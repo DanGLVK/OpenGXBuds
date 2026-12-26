@@ -62,3 +62,6 @@ library or Wear widget classes are used.
 - EarbudsWidgetUpdater debounces noise-mode-only updates by 400ms so brief
   one-ear ANC/placement transitions while removing earbuds do not flicker the
   widget; direct widget taps and battery/connection updates remain immediate.
+- Captured state branches are ordered with the current mode as branch 0 and
+  tile click actions are remapped to those branch indices, so a fresh document
+  never shows a one-frame Off highlight before its initial state is applied.
