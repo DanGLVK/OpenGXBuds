@@ -254,25 +254,44 @@ fun BottomActionBar(
                 // row itself has to clear the transparent navigation bar; the
                 // inset is padding inside the Surface, not around it.
                 .navigationBarsPadding()
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .padding(vertical = 12.dp)
         ) {
-            BottomActionItem(Icons.Default.Edit, stringResource(R.string.rename), onRename, enabled = connected)
+            // Equal-weight slots keep the three actions in fixed positions even
+            // though the middle label changes from "Disconnect" to "Start".
             BottomActionItem(
-                icon = if (connected) Icons.Default.BluetoothDisabled else Icons.Default.Bluetooth, 
-                label = if (connected) stringResource(R.string.disconnect) else stringResource(R.string.start), 
-                onClick = onDisconnect
+                icon = Icons.Default.Edit,
+                label = stringResource(R.string.rename),
+                onClick = onRename,
+                enabled = connected,
+                modifier = Modifier.weight(1f),
             )
-            BottomActionItem(Icons.Default.Warning, stringResource(R.string.unpair), onUnpair)
+            BottomActionItem(
+                icon = if (connected) Icons.Default.BluetoothDisabled else Icons.Default.Bluetooth,
+                label = if (connected) stringResource(R.string.disconnect) else stringResource(R.string.start),
+                onClick = onDisconnect,
+                modifier = Modifier.weight(1f),
+            )
+            BottomActionItem(
+                icon = Icons.Default.Warning,
+                label = stringResource(R.string.unpair),
+                onClick = onUnpair,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
 
 @Composable
-fun BottomActionItem(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true) {
+fun BottomActionItem(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
+        modifier = modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
@@ -281,7 +300,12 @@ fun BottomActionItem(icon: ImageVector, label: String, onClick: () -> Unit, enab
             .padding(8.dp)
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
