@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.galaxybuds.client.core.NoiseControlMode
+import com.galaxybuds.client.state.PreferencesStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +92,17 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
             }
             return
         }
+        if (debuggable && intent.action == ACTION_SIMULATE_EXTERNAL_NOISE_MODE) {
+            val appContext = context.applicationContext
+            val ordinal = intent.getIntExtra(EXTRA_NOISE_MODE_ORDINAL, -1)
+            val mode = NoiseControlMode.entries.getOrNull(ordinal)
+            val address = PreferencesStore.deviceAddress
+            if (mode != null && address != null) {
+                PreferencesStore.setDeviceCache(address, "ncMode", mode.ordinal.toString())
+                EarbudsWidgetUpdater.requestUpdate(appContext)
+            }
+            return
+        }
         if (intent.action == ACTION_SET_NOISE_MODE || intent.action == ACTION_CYCLE_NOISE_MODE) {
             val appContext = context.applicationContext
             val pendingResult = goAsync()
@@ -155,6 +167,8 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
         const val EXTRA_WIDGET_ID = "widget_id"
         const val EXTRA_NOISE_MODE_ORDINAL = "noise_mode_ordinal"
         const val ACTION_SIMULATE_CONNECTION = "com.galaxybuds.client.widget.ACTION_SIMULATE_CONNECTION"
+        const val ACTION_SIMULATE_EXTERNAL_NOISE_MODE =
+            "com.galaxybuds.client.widget.ACTION_SIMULATE_EXTERNAL_NOISE_MODE"
         const val EXTRA_SIMULATED_CONNECTED = "simulated_connected"
         private const val RESIZE_SETTLE_DELAY_MS = 350L
         private val optionsUpdateLock = Any()

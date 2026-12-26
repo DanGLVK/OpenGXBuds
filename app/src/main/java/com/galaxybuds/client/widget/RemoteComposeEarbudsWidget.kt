@@ -161,15 +161,17 @@ internal object ExperimentalWidgetRenderer {
         false
     }
 
-    suspend fun updateAll(context: Context) {
+    suspend fun updateAll(context: Context): Boolean {
         val appContext = context.applicationContext
         val manager = AppWidgetManager.getInstance(appContext)
         val ids = manager.getAppWidgetIds(
             ComponentName(appContext, EarbudsControlWidgetReceiver::class.java)
         )
+        if (ids.isEmpty()) return false
         for (widgetId in ids) {
             updateWidget(appContext, manager, widgetId)
         }
+        return true
     }
 
     suspend fun updateWidget(
@@ -225,6 +227,7 @@ internal object ExperimentalWidgetRenderer {
                 )
                 appWidgetManager.updateAppWidget(widgetId, remoteViews)
                 saveArcSeed(appContext, widgetId, renderSnapshot)
+                EarbudsWidgetUpdater.recordRenderedSnapshot(snapshot)
                 return
             } catch (t: Throwable) {
                 Log.w(
@@ -236,6 +239,7 @@ internal object ExperimentalWidgetRenderer {
             }
         }
         updateWithGlanceFallback(appContext, widgetId)
+        EarbudsWidgetUpdater.recordRenderedSnapshot(snapshot)
     }
 
     private fun widgetSizeDp(appWidgetManager: AppWidgetManager, widgetId: Int): Pair<Float, Float> {

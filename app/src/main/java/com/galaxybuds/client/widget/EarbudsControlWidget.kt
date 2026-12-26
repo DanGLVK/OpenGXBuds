@@ -303,14 +303,13 @@ object EarbudsWidgetUpdater {
     private const val NOISE_MODE_DEBOUNCE_MS = 400L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val updateMutex = Mutex()
+    private val stateLock = Any()
 
     @Volatile
     private var started = false
 
-    @Volatile
     private var lastKey: String? = null
 
-    @Volatile
     private var lastSnapshot: WidgetSnapshot? = null
 
     fun start(context: Context) {
@@ -350,8 +349,9 @@ object EarbudsWidgetUpdater {
         updateMutex.withLock {
             var snapshot = WidgetSnapshot.read(appContext)
             var key = snapshot.toString()
-            if (key == lastKey) return@withLock
-            val previous = lastSnapshot
+            val saved = synchronized(stateLock) { lastKey to lastSnapshot }
+            if (key == saved.first) return@withLock
+            val previous = saved.second
             if (previous != null && differsOnlyByNoiseMode(previous, snapshot)) {
                 // Earbud placement/one-ear ANC transitions can briefly report a
                 // different mode for a few ms. Coalesce mode-only changes before
@@ -359,20 +359,33 @@ object EarbudsWidgetUpdater {
                 delay(NOISE_MODE_DEBOUNCE_MS)
                 snapshot = WidgetSnapshot.read(appContext)
                 key = snapshot.toString()
-                if (key == lastKey) return@withLock
+                if (key == synchronized(stateLock) { lastKey }) return@withLock
             }
             Log.i(TAG, "Updating widget: connected=${snapshot.connected} key=$key")
             updateInstalled(appContext)
-            lastKey = key
-            lastSnapshot = snapshot
         }
     }
 
     private fun differsOnlyByNoiseMode(a: WidgetSnapshot, b: WidgetSnapshot): Boolean =
         a.noiseMode != b.noiseMode && a.copy(noiseMode = b.noiseMode) == b
 
+    /**
+     * Records the exact live snapshot a render used. Manual widget taps render directly
+     * through the receiver, bypassing refreshIfChanged; without this the updater kept an
+     * old lastKey and later skipped hardware mode changes that returned to that old key.
+     */
+    internal fun recordRenderedSnapshot(snapshot: WidgetSnapshot) {
+        synchronized(stateLock) {
+            lastKey = snapshot.toString()
+            lastSnapshot = snapshot
+        }
+    }
+
     suspend fun updateInstalled(context: Context) {
-        ExperimentalWidgetRenderer.updateAll(context.applicationContext)
+        val appContext = context.applicationContext
+        if (!ExperimentalWidgetRenderer.updateAll(appContext)) {
+            recordRenderedSnapshot(WidgetSnapshot.read(appContext))
+        }
     }
 }
 

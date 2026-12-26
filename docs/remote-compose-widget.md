@@ -69,6 +69,12 @@ library or Wear widget classes are used.
 - EarbudsWidgetUpdater debounces noise-mode-only updates by 400ms so brief
   one-ear ANC/placement transitions while removing earbuds do not flicker the
   widget; direct widget taps and battery/connection updates remain immediate.
+- Every completed widget render records its exact live snapshot into
+  EarbudsWidgetUpdater. Manual taps render directly through the receiver and
+  previously bypassed the updater's lastKey/lastSnapshot, so a later hardware
+  mode change back to an earlier key was skipped and the widget stayed stuck on
+  the manually selected mode without animating. Recording from the renderer
+  keeps deduplication in sync and also suppresses duplicate renders after taps.
 - Resize updates are debounced by 350ms in EarbudsControlWidgetReceiver: Samsung's
   OneUI launcher sends options changes while its resize animation is still moving
   the host view, and rendering immediately created the RemoteCompose player at an
@@ -99,4 +105,8 @@ library or Wear widget classes are used.
   support a simulation broadcast to test this without disconnecting:
   adb shell am broadcast -a com.galaxybuds.client.widget.ACTION_SIMULATE_CONNECTION
   --ez simulated_connected false -n com.galaxybuds.client/.widget.EarbudsControlWidgetReceiver
-  (use true to reconnect).
+  (use true to restore the live connection). Debug builds also simulate a
+  device-side noise-mode change (cache update + EarbudsWidgetUpdater refresh):
+  adb shell am broadcast -a com.galaxybuds.client.widget.ACTION_SIMULATE_EXTERNAL_NOISE_MODE
+  --ei noise_mode_ordinal 0 -n com.galaxybuds.client/.widget.EarbudsControlWidgetReceiver
+  (ordinals: 0=Off, 1=NoiseReduction, 2=AmbientSound).
