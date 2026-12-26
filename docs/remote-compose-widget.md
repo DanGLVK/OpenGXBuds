@@ -93,11 +93,19 @@ No Wear OS widget library or Wear widget classes are used.
   player) so transient width constraints hide trailing arcs instead of
   overflowing; the rest of the layout remains explicit OgxSpec breakpoints.
 - Capture keeps the default display density from RemoteCreationDisplayInfo.
-  Passing density = RemoteDensity.Host produced a live player and accessibility
-  semantics but blank drawing in Android 16's API-6 DrawInstructions widget
-  host; host-resolved RemoteConfiguration/RemoteDensity expressions need
-  on-device verification before use here. Component-local canvas sizing via
-  remote.component.width/height remains host-resolved.
+  Pulling this phone's framework.jar and decompiling its bundled player showed
+  the root cause of the blank RemoteDensity.Host render: the framework's
+  CoreDocument.paint() calls loadFloat(27, getDensity()) before assigning
+  remoteContext.mRemoteComposeState = this.mRemoteComposeState, so the density
+  value is written into the old state and discarded. The alpha26 library source
+  fixes that ordering ("Load density after context.mRemoteComposeState is
+  replaced..."). With density missing, layout expressions evaluate NaN and
+  RemoteComposeCanvas catches the exception silently and draws drawDisable()
+  (black screen plus a red warning glyph). The player also does not load
+  ID_WINDOW_WIDTH/ID_WINDOW_HEIGHT (5/6) in the inspected canvas/player paths,
+  so treat RemoteConfiguration window values as unavailable there too.
+  services.jar contains no RemoteCompose classes. Component-local canvas sizing
+  via remote.component.width/height remains host-resolved.
 - RemoteModifier.clickable in alpha26 (and combinedClickable) always paints its
   own hard-coded ~1s near-white ripple in ClickModifierOperation/2, with no
   color/shape/duration/indication parameter. On large open-app regions this
