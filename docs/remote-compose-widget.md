@@ -36,18 +36,17 @@ No Wear OS widget library or Wear widget classes are used.
 
 - UI is authored only with @RemoteComposable, RemoteBox/RemoteRow/RemoteColumn,
   RemoteText (RemoteString), RemoteCanvas, and RemoteModifier.
-- Noise mode is a MutableRemoteInt branched with RemoteAllStatesLayout; tapping
-  a tile combines valueChangeAction (local mode + animation pulse state) with
-  rememberPendingIntentAction (broadcast to the provider for the real SPP
-  command and cache update).
+- Noise mode uses one captured layout tree (no RemoteAllStatesLayout branches);
+  tapping a tile fires rememberPendingIntentAction, and the receiver updates
+  the cache and captures a fresh document seeded from the previously displayed
+  mode so the selection animation plays on the new document.
 - Battery horseshoe arcs, the glossy twin-buds artwork, and noise icons are
   drawn in RemoteCanvas using remote.component.width/height, with
   animateRemoteFloat for arc sweep and active-tile pulse animation.
-- All animateRemoteFloat nodes are created once at the root of
-  RemoteComposeEarbudsContent and evaluated by a transparent root-level
-  RemoteCanvas before RemoteAllStatesLayout. Without that materialization the
-  lazy animation definitions land inside the first captured state branch, so
-  switching to Ambient/ANC shows arcs frozen at their initial value.
+- animateRemoteFloat values are created in the fresh document and seeded from
+  the previous render snapshot; mode taps intentionally re-capture instead of
+  switching local document branches because branch animation ops start at
+  document creation and would snap completed by the time the user taps.
 - Noise icon paths use remotePath in constant 24-unit coordinates under a
   scale(component.width / 24, component.height / 24) transform because
   remotePath arc conversion requires constant values. The Off icon draws a
@@ -56,12 +55,10 @@ No Wear OS widget library or Wear widget classes are used.
 - Twin-buds rendering uses a brighter metallic rim/outline plus a subtle
   dark-theme aura in both the Remote Compose canvas and the Glance fallback
   bitmap so near-black buds stay visible on the dark widget card.
-- RemoteAllStatesLayout must remain the single root of the captured content;
-  wrapping it in an outer RemoteBox makes fresh documents start on branch 0
-  instead of the captured initial mode. Arc animation cache keys are varied by
-  a tiny per-branch duration so each branch owns a live animation op, and
-  previous percentages seed animateRemoteFloat so unchanged values do not
-  replay animations on charging or mode updates.
+- The captured content is a single tree with the current mode baked in; there
+  are no unreachable state branches. Previous percentages/connection/mode seed
+  animateRemoteFloat so unchanged values do not replay animations on charging
+  or mode updates.
 - The authoritative NoiseControlUpdate listener and status-packet handlers
   persist ncMode/caseClosed to the widget cache and request a refresh. When the
   buds are in the closed case (caseClosed), noise controls are greyed out and
@@ -86,9 +83,8 @@ No Wear OS widget library or Wear widget classes are used.
   OneUI launcher sends options changes while its resize animation is still moving
   the host view, and rendering immediately created the RemoteCompose player at an
   intermediate width that stayed slightly narrow until the first button update.
-- Captured state branches are ordered with the current mode as branch 0 and
-  tile click actions are remapped to those branch indices, so a fresh document
-  never shows a one-frame Off highlight before its initial state is applied.
+- Because the current mode is rendered directly and taps only broadcast, a
+  fresh document never shows a one-frame Off highlight or an unreachable branch.
 - Fixed battery-arc rows use RemoteCollapsibleRow (verified in the API-6 widget
   player) so transient width constraints hide trailing arcs instead of
   overflowing; the rest of the layout remains explicit OgxSpec breakpoints.

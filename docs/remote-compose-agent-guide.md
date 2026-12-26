@@ -146,16 +146,16 @@ valid package while the child still drives the player and its action IDs.
   `RemoteText`, `RemoteCanvas`, and `RemoteModifier` only. Standard Compose
   layout, Material, animation, `LaunchedEffect`, and state APIs are not part of
   the captured document.
-- Keep `RemoteAllStatesLayout` as the single root of the captured content. An
-  outer `RemoteBox` makes fresh documents start on branch 0 instead of the
-  captured initial branch.
+- If you use `RemoteAllStatesLayout`, keep it as the single root of captured
+  content; an outer `RemoteBox` makes fresh documents start on branch 0 instead
+  of the captured initial branch. This widget instead captures one tree and
+  re-renders on mode taps so selection animations run on a fresh document.
 - No synchronous click lambdas. Use declarative remote actions such as
   `rememberPendingIntentAction`, `valueChangeAction`, and `combinedAction`.
-- Put every `animateRemoteFloat` definition at the root before
-  `RemoteAllStatesLayout`, and make the root evaluate them (for example through
-  a transparent full-size `RemoteCanvas`). Otherwise the lazy nodes are
-  recorded inside the first state branch and switching modes shows frozen
-  values.
+- If using `RemoteAllStatesLayout`, put every `animateRemoteFloat` definition at
+  the root before it and make the root evaluate them (for example through a
+  transparent full-size `RemoteCanvas`). Otherwise lazy nodes land inside the
+  first state branch and switching modes shows frozen values.
 - Vary animation duration slightly per branch (for example
   `baseDuration + branchKey * 0.001f`). Alpha26's animation cache keys otherwise
   collapse across branches, so a new branch reuses branch 0's animation op.
@@ -165,8 +165,9 @@ valid package while the child still drives the player and its action IDs.
 - Keep the mode action path simple: buttons fire a pending broadcast; the
   receiver updates the cache and captures a fresh document using the previous
   displayed mode as the animation start. Local branch switching through
-  `MutableRemoteInt` is possible, but alpha26 can expose blank branches and
-  wrong branch ordering if actions and capture order disagree.
+  `MutableRemoteInt` is possible, but alpha26 can expose blank branches, wrong
+  branch ordering, or snapped animations because branch animation clocks start
+  at document creation.
 
 ### Canvas drawings and text
 
@@ -275,7 +276,7 @@ looks right.
 The Android Developers page
 `https://developer.android.com/develop/ui/compose/system/remote-compose`
 (checked 2026-12-26) confirms the document/player architecture, symbolic remote
-state, declarative actions, `RemoteAllStatesLayout`, `RemoteCanvas`, and the
+state, declarative actions, `RemoteAllStatesLayout` (when using state panes), `RemoteCanvas`, and the
 rule that `LaunchedEffect`/CompositionLocal do not drive host UI.
 
 Useful additions from that page:
@@ -307,8 +308,8 @@ in the project widget notes.
 
 1. Wrap `DrawInstructions` in a package-backed `FrameLayout` container.
 2. Use the custom API-6 `PROFILE_WIDGETS` profile, not `WIDGETS_V6/V7`.
-3. Put animation definitions at the root, evaluate them, and keep them unique
-   per state branch.
+3. Seed animations from the previous render and keep fresh documents for smooth
+   mode transitions (vary durations if using state branches).
 4. Animate paint/text in `RemoteCanvas`, not `RemoteText` or layout modifiers.
 5. Debounce widget resize renders and serialize all widget renders.
 6. Record the exact snapshot after every render so updater dedupe never skips an
