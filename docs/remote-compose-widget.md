@@ -10,13 +10,17 @@ it falls back to the classic Glance 1.2.0 RemoteViews rendering path.
 
 ## Dependencies
 
-Verified against Google Maven on 2026-12-26; both artifacts are alpha26:
+Verified against Google Maven on 2026-12-26; both artifacts use the dynamic
+version latest.release, which currently resolves to 1.0.0-alpha26:
 
-- androidx.compose.remote:remote-creation-compose:1.0.0-alpha26
-- androidx.compose.remote:remote-core:1.0.0-alpha26
+- androidx.compose.remote:remote-creation-compose:latest.release
+- androidx.compose.remote:remote-core:latest.release
 
-AGP 9.6.0-alpha07 and Kotlin 2.5.0-RC2 remain unchanged. No Wear OS widget
-library or Wear widget classes are used.
+Dynamic version metadata caching is disabled for configurations so each build
+checks for the latest release. The Gradle wrapper is 9.9.4, AGP is
+9.7.0-alpha01, Kotlin plugins are 2.5.20-Beta1, and KSP is 2.3.16. Other app
+dependencies were refreshed to their latest published versions on 2026-12-26.
+No Wear OS widget library or Wear widget classes are used.
 
 ## Compatibility isolation
 
