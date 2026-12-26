@@ -37,7 +37,7 @@ fun RenameDialog(
     var name by remember(state.visible, state.currentName) { mutableStateOf(state.currentName) }
     val maxBytes = state.maxBytes
     val nameBytes = name.toByteArray(Charsets.UTF_8).size
-    val tooLong = maxBytes != null && nameBytes >= maxBytes
+    val tooLong = maxBytes != null && nameBytes > maxBytes
 
     AlertDialog(
         onDismissRequest = {

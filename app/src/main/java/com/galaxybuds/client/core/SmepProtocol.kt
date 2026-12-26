@@ -60,10 +60,15 @@ object SmepProtocol {
         return out
     }
 
-    fun encodeRenameProperties(name: String, unixSeconds: Long): ByteArray {
-        val timestamp = ByteArray(6)
-        for (i in 0 until 4) {
-            timestamp[2 + i] = ((unixSeconds shr (8 * i)) and 0xFF).toByte()
+    /**
+     * Matches Samsung's Bluetooth APEX (DeviceManager.changeName): both TLVs
+     * carry a two-byte dummy prefix, the timestamp is an 8-byte big-endian
+     * Unix millisecond value, and the name is UTF-8.
+     */
+    fun encodeRenameProperties(name: String, unixMillis: Long): ByteArray {
+        val timestamp = ByteArray(10)
+        for (i in 0 until 8) {
+            timestamp[2 + i] = ((unixMillis shr (8 * (7 - i))) and 0xFF).toByte()
         }
         val nameBytes = name.toByteArray(Charsets.UTF_8)
         val value = ByteArray(nameBytes.size + 2)
@@ -72,10 +77,10 @@ object SmepProtocol {
             encodeProperty(CMD_PERSONALIZED_NAME_VALUE, value)
     }
 
-    fun renameFrame(name: String, unixSeconds: Long, model: Models): ByteArray =
+    fun renameFrame(name: String, unixMillis: Long, model: Models): ByteArray =
         frame(
             MsgId.WRITE_PROPERTY.v,
-            encodeRenameProperties(name, unixSeconds),
+            encodeRenameProperties(name, unixMillis),
             model,
         )
 
@@ -125,6 +130,6 @@ object SmepProtocol {
 
     fun isValidName(name: String, maxBytes: Int): Boolean {
         val bytes = name.toByteArray(Charsets.UTF_8).size
-        return name.isNotEmpty() && bytes < maxBytes
+        return name.isNotEmpty() && bytes <= maxBytes
     }
 }

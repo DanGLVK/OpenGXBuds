@@ -253,8 +253,8 @@ enum class ClientDeviceType(val v: Int) {
 }
 
 object MsgConstants {
-    val SMEP_SOM = 0xFD
-    val SMEP_EOM = 0xFE
+    val SMEP_SOM = 0xFC
+    val SMEP_EOM = 0xCC
 }
 
 fun ByteArray.toHex(): String = joinToString("") { "%02X".format(it) }

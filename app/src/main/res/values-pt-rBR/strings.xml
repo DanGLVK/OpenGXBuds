@@ -37,12 +37,12 @@
     <string name="rename_reading_name">Lendo o nome atual…</string>
     <string name="rename_submitting">Renomeando…</string>
     <string name="rename_byte_count">%1$d / %2$d bytes</string>
-    <string name="rename_too_long">Nome muito longo (máximo de %1$d bytes, sem o terminador).</string>
+    <string name="rename_too_long">Nome muito longo (máximo de %1$d bytes UTF-8).</string>
     <string name="rename_ok_title">Fones renomeados</string>
     <string name="rename_ok_desc">Seus fones foram renomeados com sucesso. Outros dispositivos — incluindo este telefone — podem não mostrar o novo nome até você desemparelhar e emparelhar os fones novamente.</string>
     <string name="rename_error_unsupported">Este modelo de fone ou estado de conexão não oferece suporte a renomear.</string>
     <string name="rename_error_connection">Não foi possível abrir o canal temporário de renomeação. Os fones foram reconectados; tente novamente.</string>
-    <string name="rename_error_invalid">Digite um nome não vazio e menor que o limite em bytes.</string>
+    <string name="rename_error_invalid">Digite um nome não vazio dentro do limite em bytes.</string>
     <string name="rename_error_write">Os fones não confirmaram a renomeação. A conexão foi restaurada; tente novamente.</string>
     <string name="rename_warning">Importante para usuários do Samsung One UI: prefira a opção oficial de renomear nas configurações do sistema. Renomear aqui pode causar problemas de conexão até você emparelhar novamente. Isso altera o nome dos fones para todos os dispositivos.</string>
     <string name="disconnect">Desconectar</string>

@@ -438,7 +438,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         _renameState.value = current.copy(submitting = true, error = null)
         viewModelScope.launch {
             try {
-                session.writeRename(name, System.currentTimeMillis() / 1000L)
+                // Samsung's Bluetooth APEX sends Unix milliseconds as an 8-byte big-endian value.
+                session.writeRename(name, System.currentTimeMillis())
                 val address = targetAddress()
                 val model = _uiState.value.model
                 if (address != null) {
