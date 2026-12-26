@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -25,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.galaxybuds.client.R
+import com.galaxybuds.client.device.DeviceSpecHelper
+import com.galaxybuds.client.device.Features
 import com.galaxybuds.client.device.PlatformCapabilities
 import com.galaxybuds.client.state.DeviceViewModel
 
@@ -37,8 +40,16 @@ fun AdvancedFeaturesScreen(
     viewModel: DeviceViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val hasLabsFeatures = remember(state.model) {
-        PlatformCapabilities.supportsGamingMode(state.model)
+    val modelSupportsGaming = remember(state.model) {
+        DeviceSpecHelper.findByModel(state.model)?.supports(Features.GamingMode) == true
+    }
+    val phoneSupportsLatencyApi = PlatformCapabilities.supportsA2dpLatencyControl
+    val hasLabsFeatures = modelSupportsGaming && phoneSupportsLatencyApi && state.a2dpLatencyAvailable == true
+    val unavailableNote = when {
+        !phoneSupportsLatencyApi -> R.string.labs_unavailable_phone
+        !modelSupportsGaming -> R.string.labs_unavailable_model
+        state.a2dpLatencyAvailable == false -> R.string.labs_unavailable_hardware
+        else -> null
     }
 
     Scaffold(
@@ -93,15 +104,22 @@ fun AdvancedFeaturesScreen(
                 )
             }
 
-            if (hasLabsFeatures) {
-                Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
 
+            if (hasLabsFeatures) {
                 SettingsGroup {
                     SettingRow(
                         title = stringResource(R.string.labs),
                         onClick = onLabsClick
                     )
                 }
+            } else if (unavailableNote != null) {
+                Text(
+                    text = stringResource(unavailableNote),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
 
             Spacer(Modifier.height(16.dp))

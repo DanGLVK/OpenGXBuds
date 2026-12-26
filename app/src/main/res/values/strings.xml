@@ -71,6 +71,9 @@
     <string name="earbud_detection_calls">Earbud detection for calls</string>
     <string name="earbud_detection_calls_desc">Play calls in your earbuds when they are being worn.</string>
     <string name="labs">Labs</string>
+    <string name="labs_unavailable_phone">Game mode is unavailable because this phone brand does not provide Samsung\'s A2DP latency control.</string>
+    <string name="labs_unavailable_model">Game mode is unavailable because this earbud model does not support Gaming mode.</string>
+    <string name="labs_unavailable_hardware">Game mode is unavailable because this phone\'s Bluetooth hardware or firmware does not report the latency capability.</string>
     <string name="calls">Calls</string>
     <string name="audio">Audio</string>
     <string name="seamless_connection">Seamless earbud connection</string>

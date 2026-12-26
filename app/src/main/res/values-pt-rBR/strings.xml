@@ -81,6 +81,9 @@
     <string name="earbud_detection_calls">Detecção de fone de ouvido para chamadas</string>
     <string name="earbud_detection_calls_desc">Reproduz as chamadas nos seus fones de ouvido quando eles estiverem sendo usados.</string>
     <string name="labs">Labs</string>
+    <string name="labs_unavailable_phone">O Modo de jogo não está disponível porque esta marca de telefone não oferece o controle de latência A2DP da Samsung.</string>
+    <string name="labs_unavailable_model">O Modo de jogo não está disponível porque este modelo de fone não oferece suporte ao Modo de jogo.</string>
+    <string name="labs_unavailable_hardware">O Modo de jogo não está disponível porque o hardware ou firmware Bluetooth deste telefone não informa o recurso de latência.</string>
     <string name="calls">Chamadas</string>
     <string name="audio">Áudio</string>
     <string name="seamless_connection">Conexão direta de fones de ouvido</string>
