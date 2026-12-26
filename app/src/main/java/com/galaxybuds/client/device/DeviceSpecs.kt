@@ -316,7 +316,7 @@ object BudsCoreDeviceSpec : DeviceSpec {
     override val touchMap = StandardTouchMap
     override val serviceUuid = Uuids.SPP_NEW
     override val trayShortcuts = listOf(TrayItem.ToggleNoiseControl, TrayItem.ToggleEqualizer, TrayItem.LockTouchpad)
-    override val iconResourceKey = "buds_fe_graphite"
+    override val iconResourceKey = "buds_core_onyx"
     override val maximumAmbientVolume = 2
     override val startOfMessage = 253
     override val endOfMessage = 221
