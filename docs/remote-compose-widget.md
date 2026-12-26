@@ -72,3 +72,10 @@ library or Wear widget classes are used.
   an animated color alpha, so labels use the static active tile color. Widget
   taps update the mode seed and skip immediate receiver re-render so the fade
   runs only once.
+- Connected/disconnected changes use a localized animation instead of a
+  full-widget overlay: battery arcs animate down to empty on disconnect and
+  fill from zero on connect, and the active highlight fades in on connect. Debug
+  builds support a simulation broadcast to test this without disconnecting:
+  adb shell am broadcast -a com.galaxybuds.client.widget.ACTION_SIMULATE_CONNECTION
+  --ez simulated_connected false -n com.galaxybuds.client/.widget.EarbudsControlWidgetReceiver
+  (use true to reconnect).

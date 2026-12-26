@@ -138,7 +138,12 @@ data class WidgetSnapshot(
     companion object {
         fun read(context: Context): WidgetSnapshot {
             val address = PreferencesStore.deviceAddress
-            val connected = address != null && BluetoothManager.isConnected
+            val debuggable = (context.applicationInfo.flags and
+                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            val simulatedDisconnect = debuggable && context
+                .getSharedPreferences("widget_debug", Context.MODE_PRIVATE)
+                .getBoolean("simulate_disconnect", false)
+            val connected = !simulatedDisconnect && address != null && BluetoothManager.isConnected
             val model = PreferencesStore.deviceModel
                 ?.let { name -> Models.entries.firstOrNull { it.name == name } }
                 ?: Models.NULL

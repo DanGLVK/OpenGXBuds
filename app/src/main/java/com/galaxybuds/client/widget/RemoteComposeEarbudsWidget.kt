@@ -290,6 +290,8 @@ internal object ExperimentalWidgetRenderer {
             casePct = read("case"),
             noiseMode = prefs.getInt("mode_$widgetId", -1)
                 .let { NoiseControlMode.entries.getOrNull(it) },
+            connected = prefs.getInt("connected_$widgetId", -1)
+                .takeIf { it >= 0 }?.let { it == 1 },
         )
     }
 
@@ -307,6 +309,7 @@ internal object ExperimentalWidgetRenderer {
             .putInt("right_$widgetId", snapshot.rightPct)
             .putInt("case_$widgetId", snapshot.casePct)
             .putInt("mode_$widgetId", snapshot.noiseMode.ordinal)
+            .putInt("connected_$widgetId", if (snapshot.connected) 1 else 0)
             .apply()
     }
 
@@ -485,6 +488,7 @@ private data class WidgetArcSeed(
     val rightPct: Int?,
     val casePct: Int?,
     val noiseMode: NoiseControlMode?,
+    val connected: Boolean?,
 )
 
 private fun sweepForPct(pct: Int): Float = 250f * pct.coerceIn(0, 100) / 100f
@@ -590,37 +594,31 @@ private fun remoteAnimationsForBranch(
     val previousMode = previousPcts.noiseMode
     val highlightStartsVisible = previousMode != null &&
         tileModeForNoiseMode(previousMode) == currentMode
+    val previousConnected = previousPcts.connected
+    val connectionChanged = previousConnected != null && previousConnected != connected
+    val justConnected = previousConnected == false && connected
+    val justDisconnected = previousConnected == true && !connected
+    fun arcSweep(pct: Int, previousPct: Int?): RemoteFloat {
+        val animateOut = justDisconnected && (previousPct ?: 0) > 0
+        if (!((connected && pct > 0) || animateOut)) {
+            return if (connected) sweepForPct(pct).rf else 0f.rf
+        }
+        val target = if (connected) sweepForPct(pct) else 0f
+        val initial = when {
+            justConnected -> 0f
+            else -> previousPct?.let(::sweepForPct) ?: 0f
+        }
+        return animateRemoteFloat(
+            target.rf,
+            arcDuration, 1, null,
+            initial,
+            Float.NaN,
+        )
+    }
     return RemoteWidgetAnimations(
-        leftSweep = if (connected && snapshot.leftPct > 0) {
-            animateRemoteFloat(
-                sweepForPct(snapshot.leftPct).rf,
-                arcDuration, 1, null,
-                previousPcts.leftPct?.let(::sweepForPct) ?: 0f,
-                Float.NaN,
-            )
-        } else {
-            0f.rf
-        },
-        rightSweep = if (connected && snapshot.rightPct > 0) {
-            animateRemoteFloat(
-                sweepForPct(snapshot.rightPct).rf,
-                arcDuration, 1, null,
-                previousPcts.rightPct?.let(::sweepForPct) ?: 0f,
-                Float.NaN,
-            )
-        } else {
-            0f.rf
-        },
-        caseSweep = if (connected && snapshot.casePct > 0) {
-            animateRemoteFloat(
-                sweepForPct(snapshot.casePct).rf,
-                arcDuration, 1, null,
-                previousPcts.casePct?.let(::sweepForPct) ?: 0f,
-                Float.NaN,
-            )
-        } else {
-            0f.rf
-        },
+        leftSweep = arcSweep(snapshot.leftPct, previousPcts.leftPct),
+        rightSweep = arcSweep(snapshot.rightPct, previousPcts.rightPct),
+        caseSweep = arcSweep(snapshot.casePct, previousPcts.casePct),
         activeIconScale = animateRemoteFloat(
             pulseToggle.select(1f.rf, 1.08f.rf),
             iconDuration, 1, null, 1f, Float.NaN,
@@ -628,7 +626,7 @@ private fun remoteAnimationsForBranch(
         highlightAlpha = animateRemoteFloat(
             modeState.isEqualTo(branchKey.ri).select(1f.rf, 0f.rf),
             highlightDuration, 1, null,
-            if (highlightStartsVisible) 1f else 0f,
+            if (highlightStartsVisible && !connectionChanged) 1f else 0f,
             Float.NaN,
         ),
     )
@@ -1691,10 +1689,12 @@ private fun RemoteDrawScope.drawBatteryArc(
         size = arcSize,
     )
     val clamped = if (connected) pct.coerceIn(0, 100) else 0
-    if (connected && clamped > 0) {
+    val animatingOut = !connected && sweep.constantValueOrNull == null
+    if ((connected && clamped > 0) || animatingOut) {
+        val colorPct = if (connected) clamped else pct.coerceIn(0, 100)
         val progressColor = when {
-            clamped < 15 -> RtArcRed
-            clamped < 25 -> RtArcAmber
+            colorPct < 15 -> RtArcRed
+            colorPct < 25 -> RtArcAmber
             else -> RtArcGreen
         }
         val progressPaint = RemotePaint().apply {

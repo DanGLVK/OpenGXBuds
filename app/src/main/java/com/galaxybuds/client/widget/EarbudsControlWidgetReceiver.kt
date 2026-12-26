@@ -58,6 +58,25 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        val debuggable = (context.applicationInfo.flags and
+            android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (debuggable && intent.action == ACTION_SIMULATE_CONNECTION) {
+            val appContext = context.applicationContext
+            val connected = intent.getBooleanExtra(EXTRA_SIMULATED_CONNECTED, true)
+            appContext.getSharedPreferences("widget_debug", Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("simulate_disconnect", !connected)
+                .apply()
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.Default).launch {
+                try {
+                    ExperimentalWidgetRenderer.updateAll(appContext)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
         if (intent.action == ACTION_SET_NOISE_MODE || intent.action == ACTION_CYCLE_NOISE_MODE) {
             val appContext = context.applicationContext
             val pendingResult = goAsync()
@@ -124,5 +143,7 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
         const val ACTION_CYCLE_NOISE_MODE = "com.galaxybuds.client.widget.ACTION_CYCLE_NOISE_MODE"
         const val EXTRA_WIDGET_ID = "widget_id"
         const val EXTRA_NOISE_MODE_ORDINAL = "noise_mode_ordinal"
+        const val ACTION_SIMULATE_CONNECTION = "com.galaxybuds.client.widget.ACTION_SIMULATE_CONNECTION"
+        const val EXTRA_SIMULATED_CONNECTED = "simulated_connected"
     }
 }
