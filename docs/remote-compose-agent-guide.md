@@ -288,18 +288,13 @@ Useful additions from that page:
   worth evaluating before hard-coding app-side layout breakpoints; this widget
   kept explicit `OgxSpec` breakpoints for design fidelity, so host-side resizing
   still relies on re-rendering and the resize debounce.
-- `RemoteCollapsibleRow` was verified working in the API-6 widget player for
-  fixed-size battery arc rows. However, passing `RemoteDensity.Host` as the
-  Android capture density fails on this Android 16 framework build: decompiling
-  the phone's `framework.jar` showed `CoreDocument.paint()` loads density
-  (ID 27) before swapping in the document's `mRemoteComposeState`, discarding
-  the value; alpha26's own CoreDocument has the corrected order and explicit
-  comment about this. Missing density turns layout expressions into NaN,
-  `RemoteComposeCanvas` catches the exception silently and calls `drawDisable`
-  (black background + red warning glyph). The same framework paths do not load
-  window width/height IDs 5/6, so `RemoteConfiguration` window values are not
-  reliable there either. Keep the capture display density unless the host
-  framework is verified fixed; `services.jar` has no RemoteCompose classes.
+- `RemoteCollapsibleRow` works in the API-6 widget player. `RemoteDensity.Host`
+  does not: Android 16's bundled `CoreDocument.paint()` loads `ID_DENSITY` (27)
+  before swapping in the document's `mRemoteComposeState`, discarding the value.
+  Expressions then evaluate NaN and `RemoteComposeCanvas` catches the exception
+  and calls `drawDisable` (black + red warning glyph). Window-width/height IDs
+  5/6 are also not loaded. Keep the capture display density unless the host
+  framework is verified fixed.
 - `RemoteMaterialTheme` is documented in the Wear Remote Material 3 library.
   Do not pull Wear widget dependencies into a mobile widget just for theming.
 

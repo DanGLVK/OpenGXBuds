@@ -92,20 +92,14 @@ No Wear OS widget library or Wear widget classes are used.
 - Fixed battery-arc rows use RemoteCollapsibleRow (verified in the API-6 widget
   player) so transient width constraints hide trailing arcs instead of
   overflowing; the rest of the layout remains explicit OgxSpec breakpoints.
-- Capture keeps the default display density from RemoteCreationDisplayInfo.
-  Pulling this phone's framework.jar and decompiling its bundled player showed
-  the root cause of the blank RemoteDensity.Host render: the framework's
-  CoreDocument.paint() calls loadFloat(27, getDensity()) before assigning
-  remoteContext.mRemoteComposeState = this.mRemoteComposeState, so the density
-  value is written into the old state and discarded. The alpha26 library source
-  fixes that ordering ("Load density after context.mRemoteComposeState is
-  replaced..."). With density missing, layout expressions evaluate NaN and
-  RemoteComposeCanvas catches the exception silently and draws drawDisable()
-  (black screen plus a red warning glyph). The player also does not load
-  ID_WINDOW_WIDTH/ID_WINDOW_HEIGHT (5/6) in the inspected canvas/player paths,
-  so treat RemoteConfiguration window values as unavailable there too.
-  services.jar contains no RemoteCompose classes. Component-local canvas sizing
-  via remote.component.width/height remains host-resolved.
+- Keep the default capture density from RemoteCreationDisplayInfo. Android 16's
+  API-6 DrawInstructions player loads ID_DENSITY (27) into the old
+  RemoteComposeState before swapping in the document state, so host-density
+  expressions evaluate NaN and the canvas falls into drawDisable (black screen
+  plus a red warning glyph). ID_WINDOW_WIDTH/ID_WINDOW_HEIGHT (5/6) are not loaded
+  there either; avoid RemoteDensity.Host and RemoteConfiguration window values
+  in this widget until the host framework is verified fixed. Component-local
+  remote.component.width/height remains host-resolved.
 - RemoteModifier.clickable in alpha26 (and combinedClickable) always paints its
   own hard-coded ~1s near-white ripple in ClickModifierOperation/2, with no
   color/shape/duration/indication parameter. On large open-app regions this
