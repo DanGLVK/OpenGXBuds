@@ -80,23 +80,24 @@ fun AmbientCustomScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             if (supportsAmbientCustomize) {
+                val slidersEnabled = state.connected && state.ambientCustomEnabled
                 Spacer(Modifier.height(16.dp))
             
-                SettingsGroup {
+                SettingsGroup(enabled = state.connected) {
                     SettingRow(
                         title = stringResource(R.string.enabled),
                         hasSwitch = true,
                         checked = state.ambientCustomEnabled,
+                        enabled = state.connected,
                         onCheckedChange = { 
                             viewModel.setAmbientCustom(it, localVolL.roundToInt(), localVolR.roundToInt(), localTone.roundToInt()) 
                         },
-                        onClick = {}
                     )
                 }
 
                 Spacer(Modifier.height(16.dp))
 
-                SettingsGroup(enabled = state.ambientCustomEnabled) {
+                SettingsGroup(enabled = slidersEnabled) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = stringResource(R.string.ambient_volume),
@@ -120,7 +121,7 @@ fun AmbientCustomScreen(
                             },
                             valueRange = 0f..maxVol,
                             steps = (maxVolInt - 1).coerceAtLeast(0),
-                            enabled = state.ambientCustomEnabled,
+                            enabled = slidersEnabled,
                             modifier = Modifier.fillMaxWidth()
                         )
                     
@@ -139,7 +140,7 @@ fun AmbientCustomScreen(
                             },
                             valueRange = 0f..maxVol,
                             steps = (maxVolInt - 1).coerceAtLeast(0),
-                            enabled = state.ambientCustomEnabled,
+                            enabled = slidersEnabled,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -147,7 +148,7 @@ fun AmbientCustomScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                SettingsGroup(enabled = state.ambientCustomEnabled) {
+                SettingsGroup(enabled = slidersEnabled) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = stringResource(R.string.ambient_tone),
@@ -164,7 +165,7 @@ fun AmbientCustomScreen(
                             },
                             valueRange = 0f..4f,
                             steps = 3,
-                            enabled = state.ambientCustomEnabled,
+                            enabled = slidersEnabled,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -182,6 +183,13 @@ fun AmbientCustomScreen(
                         }
                     }
                 }
+            } else {
+                Text(
+                    text = stringResource(R.string.feature_unsupported),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
             }
             
             Spacer(Modifier.height(16.dp))

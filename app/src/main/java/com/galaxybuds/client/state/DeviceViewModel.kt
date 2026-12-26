@@ -1275,7 +1275,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setNoiseControlMode(mode: NoiseControlMode) {
         // Main 3-button toggle: NOISE_CONTROLS (0x78), payload is the NoiseControlMode value
-        send(SppMessage(MsgId.NOISE_CONTROLS, payload = byteArrayOf(mode.v.toByte()), model = _uiState.value.model))
+        if (!send(SppMessage(MsgId.NOISE_CONTROLS, payload = byteArrayOf(mode.v.toByte()), model = _uiState.value.model))) return
         _uiState.value = _uiState.value.copy(noiseControlMode = mode)
         val addr = targetAddress()
         if (addr != null) {
@@ -1289,7 +1289,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         encoder.targetModel = _uiState.value.model
         encoder.isEnabled = enabled
         encoder.preset = preset
-        send(encoder.encode())
+        if (!send(encoder.encode())) return
         _uiState.value = _uiState.value.copy(equalizerEnabled = enabled, equalizerMode = preset)
         val addr = targetAddress()
         if (addr != null) {
@@ -1309,8 +1309,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         encoder.holdTapOn = _uiState.value.sideTouchHold
         encoder.doubleTapCallOn = _uiState.value.sideDoubleTapForCallOn
         encoder.holdTapCallOn = _uiState.value.sideTouchHoldForCallOn
-        
-        send(encoder.encode())
+
+        if (!send(encoder.encode())) return
         _uiState.value = _uiState.value.copy(touchpadLocked = locked)
         targetAddress()?.let {
             PreferencesStore.setDeviceCache(it, "touchpadLocked", locked.toString())
@@ -1335,8 +1335,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         encoder.holdTapOn = hold
         encoder.doubleTapCallOn = doubleCall
         encoder.holdTapCallOn = holdCall
-        
-        send(encoder.encode())
+
+        if (!send(encoder.encode())) return
         _uiState.value = _uiState.value.copy(
             sideSingleTap = tap,
             sideDoubleTap = double,
@@ -1359,21 +1359,21 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setSidetoneEnabled(enabled: Boolean) {
-        send(SppMessage(MsgId.SET_SIDETONE, payload = byteArrayOf(if (enabled) 1 else 0), model = _uiState.value.model))
+        if (!send(SppMessage(MsgId.SET_SIDETONE, payload = byteArrayOf(if (enabled) 1 else 0), model = _uiState.value.model))) return
         _uiState.value = _uiState.value.copy(sideToneEnabled = enabled)
         targetAddress()?.let { PreferencesStore.setDeviceCache(it, "sideTone", enabled.toString()) }
     }
 
     fun setCallPathControl(enabled: Boolean) {
         // Boolean value has to be inverted: 0 for enabled, 1 for disabled
-        send(SppMessage(MsgId.SET_CALL_PATH_CONTROL, payload = byteArrayOf(if (enabled) 0 else 1), model = _uiState.value.model))
+        if (!send(SppMessage(MsgId.SET_CALL_PATH_CONTROL, payload = byteArrayOf(if (enabled) 0 else 1), model = _uiState.value.model))) return
         _uiState.value = _uiState.value.copy(callPathControl = enabled)
         targetAddress()?.let { PreferencesStore.setDeviceCache(it, "callPath", enabled.toString()) }
     }
 
     fun setSeamlessConnection(enabled: Boolean) {
         // Boolean value has to be inverted: 0 for enabled, 1 for disabled
-        send(SppMessage(MsgId.SET_SEAMLESS_CONNECTION, payload = byteArrayOf(if (enabled) 0 else 1), model = _uiState.value.model))
+        if (!send(SppMessage(MsgId.SET_SEAMLESS_CONNECTION, payload = byteArrayOf(if (enabled) 0 else 1), model = _uiState.value.model))) return
         _uiState.value = _uiState.value.copy(seamlessConnection = enabled)
     }
 
@@ -1471,13 +1471,13 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setSoundBalance(balance: Int) {
-        send(SppMessage(MsgId.SET_HEARING_ENHANCEMENTS, payload = byteArrayOf(balance.toByte()), model = _uiState.value.model))
+        if (!send(SppMessage(MsgId.SET_HEARING_ENHANCEMENTS, payload = byteArrayOf(balance.toByte()), model = _uiState.value.model))) return
         _uiState.value = _uiState.value.copy(soundBalance = balance)
         targetAddress()?.let { PreferencesStore.setDeviceCache(it, "soundBalance", balance.toString()) }
     }
 
     fun setNoiseControlsOneEarbud(enabled: Boolean) {
-        send(SppMessage(MsgId.SET_ANC_WITH_ONE_EARBUD, payload = byteArrayOf(if (enabled) 1 else 0), model = _uiState.value.model))
+        if (!send(SppMessage(MsgId.SET_ANC_WITH_ONE_EARBUD, payload = byteArrayOf(if (enabled) 1 else 0), model = _uiState.value.model))) return
         _uiState.value = _uiState.value.copy(noiseControlsOneEarbud = enabled)
         targetAddress()?.let { PreferencesStore.setDeviceCache(it, "oneEarbud", enabled.toString()) }
     }
@@ -1503,7 +1503,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val current = _uiState.value
         encoder.voiceBoost = if (current.ambientCustomVoiceBoost) 1 else 0
         encoder.noiseReductionLevel = current.ambientCustomNoiseReductionLevel.toByte()
-        send(encoder.encode())
+        if (!send(encoder.encode())) return
         _uiState.value = _uiState.value.copy(
             ambientCustomEnabled = enabled,
             ambientCustomVolL = clampedL,
@@ -1534,7 +1534,7 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val byteL = touchMap.toByte(if (isLeft) option else _uiState.value.touchpadOptionL ?: TouchOption.NoiseControl) ?: return
         val byteR = touchMap.toByte(if (!isLeft) option else _uiState.value.touchpadOptionR ?: TouchOption.Volume) ?: return
 
-        send(SppMessage(MsgId.SET_TOUCHPAD_OPTION, payload = byteArrayOf(byteL.toByte(), byteR.toByte()), model = _uiState.value.model))
+        if (!send(SppMessage(MsgId.SET_TOUCHPAD_OPTION, payload = byteArrayOf(byteL.toByte(), byteR.toByte()), model = _uiState.value.model))) return
         
         _uiState.value = if (isLeft) {
             _uiState.value.copy(touchpadOptionL = option)
@@ -1595,8 +1595,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         encoder.cycleMode = if (isLeft) mode else currentL
         encoder.cycleModeRight = if (!isLeft) mode else currentR
         
-        send(encoder.encode())
-        
+        if (!send(encoder.encode())) return
+
         // Optimistically update UI booleans based on the selected enum
         fun updateBooleans(m: NoiseControlCycleMode, isL: Boolean) {
             val anc = m == NoiseControlCycleMode.AncAmb || m == NoiseControlCycleMode.AncOff
@@ -1631,8 +1631,12 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             MsgId.FIND_MY_EARBUDS_STOP
         }
-        send(SppMessage(msgId, model = _uiState.value.model))
-        _uiState.value = _uiState.value.copy(isSearching = active)
+        val sent = send(SppMessage(msgId, model = _uiState.value.model))
+        // Always allow clearing local searching state so the user cannot get
+        // stranded after a disconnect.
+        if (sent || !active) {
+            _uiState.value = _uiState.value.copy(isSearching = active)
+        }
     }
 
     fun setMuted(left: Boolean, right: Boolean) {
@@ -1640,16 +1644,17 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         encoder.targetModel = _uiState.value.model
         encoder.isLeftMuted = left
         encoder.isRightMuted = right
-        send(encoder.encode())
+        if (!send(encoder.encode())) return
         _uiState.value = _uiState.value.copy(isLeftMuted = left, isRightMuted = right)
     }
 
     fun setFitTestActive(active: Boolean) {
-        if (active) {
-            _uiState.value = _uiState.value.copy(fitTestLeft = null, fitTestRight = null)
+        val sent = send(SppMessage(MsgId.CHECK_THE_FIT_OF_EARBUDS, payload = byteArrayOf(if (active) 1 else 0), model = _uiState.value.model))
+        if (active && sent) {
+            _uiState.value = _uiState.value.copy(fitTestLeft = null, fitTestRight = null, fitTestActive = true)
+        } else if (!active) {
+            _uiState.value = _uiState.value.copy(fitTestActive = false)
         }
-        send(SppMessage(MsgId.CHECK_THE_FIT_OF_EARBUDS, payload = byteArrayOf(if (active) 1 else 0), model = _uiState.value.model))
-        _uiState.value = _uiState.value.copy(fitTestActive = active)
     }
 
     fun refreshAboutData() {

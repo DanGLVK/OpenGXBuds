@@ -83,17 +83,24 @@ object PreferencesStore {
         get() = prefs.getBoolean("run_in_background", false)
         set(value) { prefs.edit().putBoolean("run_in_background", value).apply() }
 
+    private val policiesLock = Any()
+    private val languagesLock = Any()
+    private val knownDevicesLock = Any()
+
     /**
      * Parsed policy map, cached. Re-parsing on every access cost a split(';') plus
      * a split(':') per call, and this is read once per installed package.
      */
+    @Volatile
     private var cachedPolicies: Map<String, Int>? = null
 
     private fun policies(): Map<String, Int> {
         cachedPolicies?.let { return it }
-        val parsed = parsePolicies(prefs.getString(KEY_POLICIES, "") ?: "")
-        cachedPolicies = parsed
-        return parsed
+        return synchronized(policiesLock) {
+            cachedPolicies ?: parsePolicies(prefs.getString(KEY_POLICIES, "") ?: "").also {
+                cachedPolicies = it
+            }
+        }
     }
 
     /** Per-app notification read-aloud policy: 0=off, 1=appName+count, 2=full. */
@@ -106,30 +113,37 @@ object PreferencesStore {
 
     /** Applies [mutate] to the policy map and writes it back in one edit. */
     fun setNotificationPolicies(mutate: (MutableMap<String, Int>) -> Unit) {
-        val updated = policies().toMutableMap()
-        mutate(updated)
-        cachedPolicies = updated
-        prefs.edit()
-            .putString(KEY_POLICIES, serializePolicies(updated))
-            .apply()
+        synchronized(policiesLock) {
+            val updated = (cachedPolicies ?: parsePolicies(prefs.getString(KEY_POLICIES, "") ?: "")).toMutableMap()
+            mutate(updated)
+            cachedPolicies = updated
+            prefs.edit()
+                .putString(KEY_POLICIES, serializePolicies(updated))
+                .apply()
+        }
     }
 
     fun clearNotificationPolicies() {
-        cachedPolicies = emptyMap()
-        prefs.edit().remove(KEY_POLICIES).apply()
+        synchronized(policiesLock) {
+            cachedPolicies = emptyMap()
+            prefs.edit().remove(KEY_POLICIES).apply()
+        }
     }
 
     /**
      * Parsed per-app language pins, cached like the policy map above.
      * An absent entry means "detect automatically".
      */
+    @Volatile
     private var cachedLanguages: Map<String, String>? = null
 
     private fun languages(): Map<String, String> {
         cachedLanguages?.let { return it }
-        val parsed = parseLanguages(prefs.getString(KEY_LANGUAGES, "") ?: "")
-        cachedLanguages = parsed
-        return parsed
+        return synchronized(languagesLock) {
+            cachedLanguages ?: parseLanguages(prefs.getString(KEY_LANGUAGES, "") ?: "").also {
+                cachedLanguages = it
+            }
+        }
     }
 
     /** Pinned BCP-47 language for [packageName], or null to detect per message. */
@@ -137,15 +151,19 @@ object PreferencesStore {
         languages()[packageName]
 
     fun setNotificationLanguageOverride(packageName: String, tag: String?) {
-        val updated = languages().toMutableMap()
-        if (tag.isNullOrBlank()) updated.remove(packageName) else updated[packageName] = tag
-        cachedLanguages = updated
-        prefs.edit().putString(KEY_LANGUAGES, serializeLanguages(updated)).apply()
+        synchronized(languagesLock) {
+            val updated = (cachedLanguages ?: parseLanguages(prefs.getString(KEY_LANGUAGES, "") ?: "")).toMutableMap()
+            if (tag.isNullOrBlank()) updated.remove(packageName) else updated[packageName] = tag
+            cachedLanguages = updated
+            prefs.edit().putString(KEY_LANGUAGES, serializeLanguages(updated)).apply()
+        }
     }
 
     fun clearNotificationLanguageOverrides() {
-        cachedLanguages = emptyMap()
-        prefs.edit().remove(KEY_LANGUAGES).apply()
+        synchronized(languagesLock) {
+            cachedLanguages = emptyMap()
+            prefs.edit().remove(KEY_LANGUAGES).apply()
+        }
     }
 
     fun getDeviceCache(address: String, key: String): String? {
@@ -169,15 +187,17 @@ object PreferencesStore {
     fun setDeviceCaches(address: String, mutate: (MutableMap<String, String?>) -> Unit) {
         val normalized = normalizeAddress(address)
         if (normalized.isEmpty()) return
-        val editor = prefs.edit()
         val scratch = HashMap<String, String?>()
         mutate(scratch)
-        for ((key, value) in scratch) {
-            if (value == null) editor.remove(cacheKey(normalized, key))
-            else editor.putString(cacheKey(normalized, key), value)
+        synchronized(knownDevicesLock) {
+            val editor = prefs.edit()
+            for ((key, value) in scratch) {
+                if (value == null) editor.remove(cacheKey(normalized, key))
+                else editor.putString(cacheKey(normalized, key), value)
+            }
+            editor.putStringSet(KEY_KNOWN_DEVICES, knownDevices() + normalized)
+            editor.apply()
         }
-        editor.putStringSet(KEY_KNOWN_DEVICES, knownDevices() + normalized)
-        editor.apply()
     }
 
     /**
@@ -206,18 +226,20 @@ object PreferencesStore {
     fun selectDevice(address: String, model: String, name: String?) {
         val normalized = normalizeAddress(address)
         if (normalized.isEmpty()) return
-        val known = knownDevices() + normalized
-        val editor = prefs.edit()
-            .putString(KEY_DEVICE_ADDRESS, normalized)
-            .putString(KEY_DEVICE_MODEL, model)
-            .putString(KEY_DEVICE_NAME, name)
-            .putString(KEY_DEVICE_DISPLAY_NAME, name)
-            .putBoolean(KEY_HAS_SELECTED_DEVICE, true)
-            .putString(cacheKey(normalized, "model"), model)
-            .putStringSet(KEY_KNOWN_DEVICES, known)
-        if (name != null) editor.putString(cacheKey(normalized, "name"), name)
-        else editor.remove(cacheKey(normalized, "name"))
-        editor.apply()
+        synchronized(knownDevicesLock) {
+            val known = knownDevices() + normalized
+            val editor = prefs.edit()
+                .putString(KEY_DEVICE_ADDRESS, normalized)
+                .putString(KEY_DEVICE_MODEL, model)
+                .putString(KEY_DEVICE_NAME, name)
+                .putString(KEY_DEVICE_DISPLAY_NAME, name)
+                .putBoolean(KEY_HAS_SELECTED_DEVICE, true)
+                .putString(cacheKey(normalized, "model"), model)
+                .putStringSet(KEY_KNOWN_DEVICES, known)
+            if (name != null) editor.putString(cacheKey(normalized, "name"), name)
+            else editor.remove(cacheKey(normalized, "name"))
+            editor.apply()
+        }
     }
 
     /** Clears only the active selection; every device cache entry is retained. */
@@ -242,23 +264,25 @@ object PreferencesStore {
             cachePrefix(normalized),
             legacyCachePrefix(address),
         )
-        val editor = prefs.edit()
-        for (key in prefs.all.keys) {
-            if (prefixes.any { key.startsWith(it) }) editor.remove(key)
+        synchronized(knownDevicesLock) {
+            val editor = prefs.edit()
+            for (key in prefs.all.keys) {
+                if (prefixes.any { key.startsWith(it) }) editor.remove(key)
+            }
+            val known = knownDevices().toMutableSet().apply {
+                remove(normalized)
+                remove(address)
+            }
+            editor.putStringSet(KEY_KNOWN_DEVICES, known)
+            if (this.deviceAddress == normalized) {
+                editor.remove(KEY_DEVICE_ADDRESS)
+                    .remove(KEY_DEVICE_MODEL)
+                    .remove(KEY_DEVICE_NAME)
+                    .remove(KEY_DEVICE_DISPLAY_NAME)
+                    .putBoolean(KEY_HAS_SELECTED_DEVICE, false)
+            }
+            editor.apply()
         }
-        val known = knownDevices().toMutableSet().apply {
-            remove(normalized)
-            remove(address)
-        }
-        editor.putStringSet(KEY_KNOWN_DEVICES, known)
-        if (this.deviceAddress == normalized) {
-            editor.remove(KEY_DEVICE_ADDRESS)
-                .remove(KEY_DEVICE_MODEL)
-                .remove(KEY_DEVICE_NAME)
-                .remove(KEY_DEVICE_DISPLAY_NAME)
-                .putBoolean(KEY_HAS_SELECTED_DEVICE, false)
-        }
-        editor.apply()
     }
 
     fun knownDeviceAddresses(): Set<String> = knownDevices()

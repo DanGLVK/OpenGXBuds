@@ -45,6 +45,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +94,12 @@ fun TouchOption.toLocalizedName(isLeft: Boolean = true, model: Models = Models.N
 private const val STATE_TRANSITION_MS = 300
 
 /**
+ * Tracks whether an enclosing [SettingsGroup] is already applying disabled
+ * alpha so child [SettingRow]s do not double-dim down to ~0.14 opacity.
+ */
+private val LocalSettingsGroupEnabled = compositionLocalOf { true }
+
+/**
  * A standard Material 3 group container with tonal elevation and rounded corners.
  */
 @Composable
@@ -113,10 +121,12 @@ fun SettingsGroup(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp
     ) {
-        Column(
-            modifier = Modifier.graphicsLayer { alpha = contentAlpha },
-            content = content
-        )
+        CompositionLocalProvider(LocalSettingsGroupEnabled provides enabled) {
+            Column(
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
+                content = content
+            )
+        }
     }
 }
 
@@ -131,13 +141,21 @@ fun SettingRow(
     showVerticalDivider: Boolean = false,
     onCheckedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: (() -> Unit)? = null
 ) {
+    val groupEnabled = LocalSettingsGroupEnabled.current
+    // Avoid compounding alpha when the enclosing SettingsGroup is already dimmed.
+    val rowAlphaTarget = if (enabled || !groupEnabled) 1f else 0.38f
     val contentAlpha by animateFloatAsState(
-        targetValue = if (enabled) 1f else 0.38f,
+        targetValue = rowAlphaTarget,
         animationSpec = tween(durationMillis = STATE_TRANSITION_MS),
         label = "SettingRowAlpha",
     )
+    val effectiveOnClick: (() -> Unit)? = when {
+        onClick != null -> onClick
+        hasSwitch && !showVerticalDivider -> { { onCheckedChange(!checked) } }
+        else -> null
+    }
     ListItem(
         headlineContent = {
             Text(
@@ -193,7 +211,11 @@ fun SettingRow(
         colors = ListItemDefaults.colors(
             containerColor = Color.Transparent
         ),
-        modifier = modifier.clickable(enabled = enabled) { onClick() }
+        modifier = if (effectiveOnClick != null) {
+            modifier.clickable(enabled = enabled) { effectiveOnClick() }
+        } else {
+            modifier
+        }
     )
 }
 
@@ -353,8 +375,8 @@ fun AutoSizeText(
     maxLines: Int = 1,
     minFontSize: TextUnit = 10.sp
 ) {
-    var scaledTextStyle by remember(text, style, maxLines) { mutableStateOf(style) }
-    var readyToDraw by remember(text, style, maxLines) { mutableStateOf(false) }
+    var scaledTextStyle by remember(text, style, maxLines, minFontSize) { mutableStateOf(style) }
+    var readyToDraw by remember(text, style, maxLines, minFontSize) { mutableStateOf(false) }
 
     Text(
         text = text,

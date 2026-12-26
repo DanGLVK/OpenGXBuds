@@ -88,7 +88,7 @@ class BudsConnectionService : Service() {
                 @Suppress("DEPRECATION")
                 intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
             } ?: return
-            if (device.address != PreferencesStore.deviceAddress) return
+            if (!device.address.equals(PreferencesStore.deviceAddress, ignoreCase = true)) return
 
             val state = intent.getIntExtra(
                 BluetoothProfile.EXTRA_STATE,
@@ -133,8 +133,8 @@ class BudsConnectionService : Service() {
     @SuppressLint("MissingPermission")
     private fun isConnectedToThisPhone(address: String): Boolean {
         if (!hasConnectPermission()) return false
-        val a2dp = a2dpProxy?.connectedDevices?.any { it.address == address } == true
-        val headset = headsetProxy?.connectedDevices?.any { it.address == address } == true
+        val a2dp = a2dpProxy?.connectedDevices?.any { it.address.equals(address, ignoreCase = true) } == true
+        val headset = headsetProxy?.connectedDevices?.any { it.address.equals(address, ignoreCase = true) } == true
         return a2dp || headset
     }
 

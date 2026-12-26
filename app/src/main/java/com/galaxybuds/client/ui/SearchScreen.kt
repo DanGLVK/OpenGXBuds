@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,6 +59,8 @@ import com.galaxybuds.client.R
 import com.galaxybuds.client.content.HelpRepository
 import com.galaxybuds.client.state.DeviceViewModel
 import com.galaxybuds.client.ui.navigation.NavRoute
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,8 +87,10 @@ fun SearchScreen(
 
     // A build without generated guides and tips has nothing behind this entry.
     val context = LocalContext.current
-    val showHelp = remember(context) {
-        HelpRepository.hasManuals(context) || HelpRepository.hasTips(context)
+    val showHelp by produceState(initialValue = false, context) {
+        value = withContext(Dispatchers.IO) {
+            HelpRepository.hasManuals(context) || HelpRepository.hasTips(context)
+        }
     }
 
     // Keyed on the resolved titles so the index is built once, not per keystroke.
@@ -131,13 +136,13 @@ fun SearchScreen(
                 placeholder = { Text(stringResource(R.string.search_settings)) },
                 leadingIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = null)
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear))
                         }
                     }
                 }
@@ -151,34 +156,44 @@ fun SearchScreen(
         windowInsets = SearchBarDefaults.windowInsets,
         modifier = Modifier.fillMaxWidth()
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp)
-        ) {
-            items(filteredItems, key = { it.route }) { item ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-                ) {
-                    if (item.route == NavRoute.Touch) {
-                        SettingRow(
-                            icon = item.icon,
-                            title = item.title,
-                            hasSwitch = true,
-                            checked = !state.touchpadLocked,
-                            onCheckedChange = { viewModel.setTouchpadLocked(!it) },
-                            showVerticalDivider = true,
-                            onClick = { onNavigate(item.route) }
-                        )
-                    } else {
-                        SettingRow(
-                            icon = item.icon,
-                            title = item.title,
-                            onClick = { onNavigate(item.route) }
-                        )
+        if (query.isNotEmpty() && filteredItems.isEmpty()) {
+            Text(
+                text = stringResource(R.string.search_no_results),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(24.dp),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp)
+            ) {
+                items(filteredItems, key = { it.route }) { item ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                    ) {
+                        if (item.route == NavRoute.Touch) {
+                            SettingRow(
+                                icon = item.icon,
+                                title = item.title,
+                                hasSwitch = true,
+                                checked = !state.touchpadLocked,
+                                enabled = state.connected,
+                                onCheckedChange = { viewModel.setTouchpadLocked(!it) },
+                                showVerticalDivider = true,
+                                onClick = { onNavigate(item.route) }
+                            )
+                        } else {
+                            SettingRow(
+                                icon = item.icon,
+                                title = item.title,
+                                onClick = { onNavigate(item.route) }
+                            )
+                        }
                     }
                 }
             }

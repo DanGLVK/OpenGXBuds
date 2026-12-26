@@ -31,6 +31,10 @@ import com.galaxybuds.client.notify.NotificationListener
 import com.galaxybuds.client.protocol.SppMessageReceiver
 import com.galaxybuds.client.protocol.encoders.LockTouchpadEncoder
 import com.galaxybuds.client.protocol.encoders.SetEqualizerEncoder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Runs the action bound to an earbud's touch-and-hold gesture.
@@ -63,8 +67,20 @@ object CustomActionExecutor {
     @Volatile private var sideTouchHoldForCall = true
     @Volatile private var searchingEarbuds: Boolean = false
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Volatile
+    private var started = false
+
     /** Call once (Application.onCreate). */
     fun start() {
+        if (started) return
+        started = true
+        scope.launch {
+            BluetoothManager.connectionState.collect { connected ->
+                if (!connected) searchingEarbuds = false
+            }
+        }
         SppMessageReceiver.addExtendedStatusUpdateListener { e ->
             noiseMode = e.noiseControlMode
             eqEnabled = e.equalizerEnabled
@@ -150,8 +166,10 @@ object CustomActionExecutor {
 
     private fun canStartActivitiesNow(): Boolean {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val myPid = android.os.Process.myPid()
         val foreground = am?.runningAppProcesses?.any {
-            it.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+            it.pid == myPid &&
+                it.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
         } == true
         return foreground || Settings.canDrawOverlays(context)
     }

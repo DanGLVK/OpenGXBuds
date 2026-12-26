@@ -73,7 +73,7 @@ fun AccessibilityScreen(
         ) {
             Spacer(Modifier.height(16.dp))
 
-            SettingsGroup {
+            SettingsGroup(enabled = state.connected) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = stringResource(R.string.sound_balance),
@@ -89,6 +89,7 @@ fun AccessibilityScreen(
                         onValueChangeFinished = {
                             viewModel.setSoundBalance(localBalance.roundToInt())
                         },
+                        enabled = state.connected,
                         valueRange = 0f..32f,
                         steps = 31,
                         modifier = Modifier.fillMaxWidth()
@@ -116,11 +117,12 @@ fun AccessibilityScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            SettingsGroup {
+            SettingsGroup(enabled = state.connected) {
                 SettingRow(
                     title = stringResource(R.string.noise_controls_one_earbud),
                     hasSwitch = true,
                     checked = state.noiseControlsOneEarbud,
+                    enabled = state.connected,
                     onCheckedChange = { viewModel.setNoiseControlsOneEarbud(it) },
                     onClick = onNoiseControlsOneEarbudClick,
                     showVerticalDivider = true
@@ -131,6 +133,7 @@ fun AccessibilityScreen(
                         title = stringResource(R.string.ambient_enhancements),
                         hasSwitch = true,
                         checked = state.ambientCustomEnabled,
+                        enabled = state.connected,
                         onCheckedChange = { 
                             viewModel.setAmbientCustom(it, state.ambientCustomVolL, state.ambientCustomVolR, state.ambientCustomTone) 
                         },

@@ -50,7 +50,9 @@ class NotificationLanguageDetector(
                 size > MAX_CACHED_CONVERSATIONS
         }
 
+    @Volatile
     private var lastFailureDiag = 0L
+    @Volatile
     private var lastExceptionDiag = 0L
 
     /**

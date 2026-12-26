@@ -56,13 +56,13 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
         // widget update recreates it. Debounce until resize settles so the document
         // is applied at the final width.
         synchronized(optionsUpdateLock) {
-            optionsUpdateJob?.cancel()
-            optionsUpdateJob = CoroutineScope(Dispatchers.Default).launch {
+            optionsUpdateJobs[appWidgetId]?.cancel()
+            optionsUpdateJobs[appWidgetId] = CoroutineScope(Dispatchers.Default).launch {
                 try {
                     delay(RESIZE_SETTLE_DELAY_MS)
                     ExperimentalWidgetRenderer.updateWidget(appContext, appWidgetManager, appWidgetId)
                 } catch (_: CancellationException) {
-                    // Superseded by a newer options change.
+                    // Superseded by a newer options change for this widget.
                 } catch (t: Throwable) {
                     Log.w(TAG, "Widget resize update failed", t)
                 } finally {
@@ -184,6 +184,6 @@ class EarbudsControlWidgetReceiver : AppWidgetProvider() {
         const val EXTRA_SIMULATED_IN_CASE = "simulated_in_case"
         private const val RESIZE_SETTLE_DELAY_MS = 350L
         private val optionsUpdateLock = Any()
-        private var optionsUpdateJob: Job? = null
+        private val optionsUpdateJobs = mutableMapOf<Int, Job>()
     }
 }

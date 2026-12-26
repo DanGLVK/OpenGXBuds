@@ -34,7 +34,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.galaxybuds.client.R
 import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.core.TouchOption
-import com.galaxybuds.client.model.label
 import com.galaxybuds.client.state.DeviceViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +44,7 @@ fun TouchControlsScreen(
     viewModel: DeviceViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val controlsEnabled = state.connected && !state.touchpadLocked
 
     Scaffold(
         contentWindowInsets = BodyWindowInsets,
@@ -67,13 +67,13 @@ fun TouchControlsScreen(
         ) {
             Spacer(Modifier.height(16.dp))
             
-            SettingsGroup {
+            SettingsGroup(enabled = state.connected) {
                 SettingRow(
                     title = stringResource(R.string.enabled),
                     hasSwitch = true,
                     checked = !state.touchpadLocked,
+                    enabled = state.connected,
                     onCheckedChange = { viewModel.setTouchpadLocked(!it) },
-                    onClick = {}
                 )
             }
 
@@ -90,7 +90,7 @@ fun TouchControlsScreen(
                         viewModel.setTouchAction(triple = it)
                     }
                 ),
-                enabled = !state.touchpadLocked
+                enabled = controlsEnabled
             )
 
             Spacer(Modifier.height(24.dp))
@@ -100,14 +100,14 @@ fun TouchControlsScreen(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 modifier = Modifier.padding(start = 24.dp, bottom = 8.dp),
-                color = if (!state.touchpadLocked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                color = if (controlsEnabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
             )
 
-            SettingsGroup(enabled = !state.touchpadLocked) {
+            SettingsGroup(enabled = controlsEnabled) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clickable(enabled = !state.touchpadLocked) { onTouchHoldClick() }
+                        .clickable(enabled = controlsEnabled) { onTouchHoldClick() }
                         .padding(16.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -150,7 +150,7 @@ fun TouchControlsScreen(
                         Switch(
                             checked = state.sideTouchHold,
                             onCheckedChange = { viewModel.setTouchAction(hold = it) },
-                            enabled = !state.touchpadLocked
+                            enabled = controlsEnabled
                         )
                     }
                 }
@@ -166,7 +166,7 @@ fun TouchControlsScreen(
                         viewModel.setTouchAction(holdCall = it)
                     }
                 ),
-                enabled = !state.touchpadLocked
+                enabled = controlsEnabled
             )
             
             Spacer(Modifier.height(32.dp))
@@ -197,7 +197,6 @@ fun TouchSection(title: String, items: List<TouchItem>, enabled: Boolean) {
                     checked = item.checked,
                     enabled = enabled,
                     onCheckedChange = item.onToggle,
-                    onClick = {}
                 )
                 if (index < items.size - 1) {
                     HorizontalDivider(modifier = Modifier.padding(start = 16.dp))

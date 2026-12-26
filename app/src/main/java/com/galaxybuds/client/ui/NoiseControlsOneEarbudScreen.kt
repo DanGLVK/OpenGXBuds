@@ -54,38 +54,24 @@ fun NoiseControlsOneEarbudScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             Spacer(Modifier.height(16.dp))
-            
-            SettingsGroup {
-                SettingRow(
-                    title = stringResource(R.string.enabled),
-                    hasSwitch = true,
-                    checked = state.noiseControlsOneEarbud,
-                    onCheckedChange = { viewModel.setNoiseControlsOneEarbud(it) },
-                    onClick = {}
-                )
-            }
 
-            Spacer(Modifier.height(16.dp))
-
-            SettingsGroup(enabled = state.noiseControlsOneEarbud) {
+            SettingsGroup(enabled = state.connected) {
                 SettingRow(
                     title = stringResource(R.string.noise_anc),
                     subtitle = stringResource(R.string.noise_controls_one_earbud_anc_desc),
                     hasSwitch = true,
                     checked = state.noiseControlsOneEarbud,
-                    enabled = state.noiseControlsOneEarbud,
+                    enabled = state.connected,
                     onCheckedChange = { viewModel.setNoiseControlsOneEarbud(it) },
-                    onClick = {}
                 )
                 HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
                 SettingRow(
                     title = stringResource(R.string.noise_controls_one_earbud_ambient),
-                    subtitle = stringResource(R.string.noise_controls_one_earbud_ambient_desc),
+                    subtitle = "${stringResource(R.string.noise_controls_one_earbud_ambient_desc)} (${stringResource(R.string.not_implemented)})",
                     hasSwitch = true,
                     checked = state.ambientOneEarbud,
-                    enabled = state.noiseControlsOneEarbud,
+                    enabled = false,
                     onCheckedChange = { viewModel.setAmbientOneEarbud(it) },
-                    onClick = {}
                 )
             }
             

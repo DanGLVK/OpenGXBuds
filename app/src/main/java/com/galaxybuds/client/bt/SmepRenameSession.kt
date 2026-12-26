@@ -115,9 +115,15 @@ class SmepRenameSession private constructor(
         var isActive: Boolean = false
             private set
 
-        /** Releases the gate when a still-connecting session is cancelled. */
+        @Volatile
+        private var pendingSocket: BluetoothSocket? = null
+
+        /** Releases the gate and aborts any in-flight connect socket. */
         fun abortPending() {
             isActive = false
+            val closing = pendingSocket
+            pendingSocket = null
+            runCatching { closing?.close() }
         }
 
         private const val CONNECT_ATTEMPTS = 3
@@ -175,12 +181,15 @@ class SmepRenameSession private constructor(
             val uuid = UUID.fromString(Uuids.SMEP_SPP)
             return withTimeout(CONNECT_TIMEOUT_MS) {
                 val socket = device.createRfcommSocketToServiceRecord(uuid)
+                pendingSocket = socket
                 try {
                     withContext(Dispatchers.IO) { socket.connect() }
                     socket
                 } catch (e: Exception) {
                     runCatching { socket.close() }
                     throw e
+                } finally {
+                    if (pendingSocket === socket) pendingSocket = null
                 }
             }
         }

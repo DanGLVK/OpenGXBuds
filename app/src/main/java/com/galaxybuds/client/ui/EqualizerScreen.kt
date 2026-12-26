@@ -1,10 +1,10 @@
 package com.galaxybuds.client.ui
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,9 +39,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +55,12 @@ import com.galaxybuds.client.state.DeviceViewModel
 @Composable
 fun EqualizerScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val enabled = state.connected
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.5f,
+        animationSpec = tween(durationMillis = 300),
+        label = "EqualizerConnectedAlpha",
+    )
 
     Scaffold(
         contentWindowInsets = BodyWindowInsets,
@@ -78,6 +87,7 @@ fun EqualizerScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()
                     .padding(16.dp)
                     .fillMaxWidth()
                     .height(260.dp)
+                    .graphicsLayer { alpha = contentAlpha }
                     .clip(RoundedCornerShape(24.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                     .padding(24.dp)
@@ -88,7 +98,11 @@ fun EqualizerScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()
             Spacer(Modifier.height(16.dp))
 
             // Presets Grid with Glider
-            BoxWithConstraints(modifier = Modifier.padding(horizontal = 16.dp)) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .graphicsLayer { alpha = contentAlpha }
+            ) {
                 val buttonWidth = (this.maxWidth - 12.dp) / 2
                 val buttonHeight = 52.dp
                 val verticalSpacing = 12.dp
@@ -106,22 +120,28 @@ fun EqualizerScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()
                 val row = selectedIndex / 2
                 val col = selectedIndex % 2
 
-                val highlightOffsetX by animateFloatAsState(
-                    targetValue = if (col == 0) 0f else (buttonWidth.value + 12.dp.value),
+                val highlightOffsetX by animateDpAsState(
+                    targetValue = if (col == 0) 0.dp else (buttonWidth + 12.dp),
                     animationSpec = tween(durationMillis = 300),
                     label = "EqHighlightOffsetX"
                 )
-                val highlightOffsetY by animateFloatAsState(
-                    targetValue = (buttonHeight.value + verticalSpacing.value) * row,
+                val highlightOffsetY by animateDpAsState(
+                    targetValue = (buttonHeight + verticalSpacing) * row,
                     animationSpec = tween(durationMillis = 300),
                     label = "EqHighlightOffsetY"
                 )
+                val highlightAlpha by animateFloatAsState(
+                    targetValue = if (state.equalizerEnabled) 1f else 0.45f,
+                    animationSpec = tween(durationMillis = 250),
+                    label = "EqHighlightAlpha",
+                )
 
-                // Animated Highlight Background
+                // Animated Highlight Background (offset read in layout phase)
                 Box(
                     modifier = Modifier
-                        .offset(x = highlightOffsetX.dp, y = highlightOffsetY.dp)
+                        .offset { IntOffset(highlightOffsetX.roundToPx(), highlightOffsetY.roundToPx()) }
                         .size(width = buttonWidth, height = buttonHeight)
+                        .graphicsLayer { alpha = highlightAlpha }
                         .clip(RoundedCornerShape(26.dp))
                         .background(MaterialTheme.colorScheme.primary)
                 )
@@ -135,12 +155,14 @@ fun EqualizerScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()
                             PresetButton(
                                 label = presets[i * 2].second,
                                 selected = state.equalizerMode == presets[i * 2].first,
+                                enabled = enabled,
                                 onClick = { viewModel.setEqualizer(true, presets[i * 2].first) },
                                 modifier = Modifier.weight(1f)
                             )
                             PresetButton(
                                 label = presets[i * 2 + 1].second,
                                 selected = state.equalizerMode == presets[i * 2 + 1].first,
+                                enabled = enabled,
                                 onClick = { viewModel.setEqualizer(true, presets[i * 2 + 1].first) },
                                 modifier = Modifier.weight(1f)
                             )
@@ -178,6 +200,7 @@ fun EqualizerScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()
 fun PresetButton(
     label: String,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -186,7 +209,12 @@ fun PresetButton(
             .height(52.dp)
             .clip(RoundedCornerShape(26.dp))
             .background(if (selected) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            .clickable { onClick() },
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -201,7 +229,9 @@ fun PresetButton(
 @Composable
 fun EqualizerChart(preset: Int) {
     val primaryColor = MaterialTheme.colorScheme.primary
-    val barColor = Color.Gray.copy(alpha = 0.3f)
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val barColor = mutedColor.copy(alpha = 0.25f)
+    val gridColor = mutedColor.copy(alpha = 0.12f)
     
     val targetLevels = when (preset) {
         0 -> listOf(0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f) // Balanced
@@ -224,7 +254,7 @@ fun EqualizerChart(preset: Int) {
             for (i in 0..4) {
                 val y = i * (height / 4)
                 drawLine(
-                    color = Color.Gray.copy(alpha = 0.1f),
+                    color = gridColor,
                     start = Offset(0f, y),
                     end = Offset(width, y),
                     strokeWidth = 1.dp.toPx()
@@ -267,7 +297,7 @@ fun EqualizerChart(preset: Int) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             labels.forEach { label ->
-                Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = Color.Gray)
+                Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = mutedColor)
             }
         }
     }
