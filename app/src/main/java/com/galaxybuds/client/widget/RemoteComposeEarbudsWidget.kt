@@ -26,6 +26,7 @@ import androidx.compose.remote.creation.compose.layout.RemoteAllStatesLayout
 import androidx.compose.remote.creation.compose.layout.RemoteArrangement
 import androidx.compose.remote.creation.compose.layout.RemoteBox
 import androidx.compose.remote.creation.compose.layout.RemoteCanvas
+import androidx.compose.remote.creation.compose.layout.RemoteCollapsibleRow
 import androidx.compose.remote.creation.compose.layout.RemoteColumn
 import androidx.compose.remote.creation.compose.layout.RemoteComposable
 import androidx.compose.remote.creation.compose.layout.RemoteCornerRadius
@@ -285,6 +286,9 @@ internal object ExperimentalWidgetRenderer {
             apiLevel = REQUIRED_REMOTE_API_LEVEL.toInt(),
             profileFlags = RcProfiles.PROFILE_WIDGETS,
         )
+        // Keep the capture display density (the default). Passing
+        // RemoteDensity.Host here produced a live API-6 player with blank drawing
+        // on the Android 16 widget host; re-verify on-device before changing.
         val captured = captureSingleRemoteDocument(
             context = context,
             creationDisplayInfo = displayInfo,
@@ -780,7 +784,7 @@ private fun RemoteCompact2x1(
             .padding(horizontal = (10f * s).rdp, vertical = (8f * s).rdp),
         verticalAlignment = RemoteAlignment.CenterVertically,
     ) {
-        RemoteRow(
+        RemoteCollapsibleRow(
             modifier = RemoteModifier.width((78f * s).rdp).openAppOnTap(connected, openAppAction, palette.bg),
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
@@ -888,7 +892,7 @@ private fun RemoteStrip3x1(
             .padding(horizontal = (10f * s).rdp, vertical = (8f * s).rdp),
         verticalAlignment = RemoteAlignment.CenterVertically,
     ) {
-        RemoteRow(
+        RemoteCollapsibleRow(
             modifier = RemoteModifier.width((100f * s).rdp).openAppOnTap(connected, openAppAction, palette.bg),
             verticalAlignment = RemoteAlignment.CenterVertically,
         ) {
@@ -973,7 +977,7 @@ private fun RemoteBar4x1(
         ) {
             RemoteTwinBuds(sizeWidth = 34f * s, sizeHeight = 24f * s, night = palette.night)
             RemoteBox(RemoteModifier.width((8f * s).rdp).height((1f * s).rdp))
-            RemoteRow(
+            RemoteCollapsibleRow(
                 modifier = RemoteModifier.width((118f * s).rdp),
                 verticalAlignment = RemoteAlignment.CenterVertically,
             ) {
@@ -1179,7 +1183,7 @@ private fun RemoteHero4x2(
                 }
             }
             RemoteBox(RemoteModifier.width((8f * s).rdp).height((1f * s).rdp))
-            RemoteRow(
+            RemoteCollapsibleRow(
                 modifier = RemoteModifier.openAppOnTap(connected, openAppAction, palette.bg),
                 verticalAlignment = RemoteAlignment.CenterVertically,
             ) {
@@ -1290,7 +1294,7 @@ private fun RemoteSixByTwo(
                 }
             }
             RemoteBox(RemoteModifier.width((14f * s).rdp).height((1f * s).rdp))
-            RemoteRow(
+            RemoteCollapsibleRow(
                 modifier = RemoteModifier.openAppOnTap(connected, openAppAction, palette.bg),
                 verticalAlignment = RemoteAlignment.CenterVertically,
             ) {

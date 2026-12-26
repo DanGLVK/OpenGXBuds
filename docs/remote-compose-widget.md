@@ -89,6 +89,15 @@ No Wear OS widget library or Wear widget classes are used.
 - Captured state branches are ordered with the current mode as branch 0 and
   tile click actions are remapped to those branch indices, so a fresh document
   never shows a one-frame Off highlight before its initial state is applied.
+- Fixed battery-arc rows use RemoteCollapsibleRow (verified in the API-6 widget
+  player) so transient width constraints hide trailing arcs instead of
+  overflowing; the rest of the layout remains explicit OgxSpec breakpoints.
+- Capture keeps the default display density from RemoteCreationDisplayInfo.
+  Passing density = RemoteDensity.Host produced a live player and accessibility
+  semantics but blank drawing in Android 16's API-6 DrawInstructions widget
+  host; host-resolved RemoteConfiguration/RemoteDensity expressions need
+  on-device verification before use here. Component-local canvas sizing via
+  remote.component.width/height remains host-resolved.
 - RemoteModifier.clickable in alpha26 (and combinedClickable) always paints its
   own hard-coded ~1s near-white ripple in ClickModifierOperation/2, with no
   color/shape/duration/indication parameter. On large open-app regions this

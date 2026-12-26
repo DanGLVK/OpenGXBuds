@@ -288,6 +288,12 @@ Useful additions from that page:
   worth evaluating before hard-coding app-side layout breakpoints; this widget
   kept explicit `OgxSpec` breakpoints for design fidelity, so host-side resizing
   still relies on re-rendering and the resize debounce.
+- `RemoteCollapsibleRow` was verified working in the API-6 widget player for
+  fixed-size battery arc rows. However, passing `RemoteDensity.Host` as the
+  Android capture density produced a live player with accessibility semantics
+  but blank drawing in Android 16's widget host; keep the capture display
+  density and test host-resolved `RemoteConfiguration`/`RemoteDensity`
+  expressions on-device before adopting them.
 - `RemoteMaterialTheme` is documented in the Wear Remote Material 3 library.
   Do not pull Wear widget dependencies into a mobile widget just for theming.
 
