@@ -65,13 +65,23 @@ No Wear OS widget library or Wear widget classes are used.
   persist ncMode/caseClosed to the widget cache and request a refresh. When the
   buds are in the closed case (caseClosed), noise controls are greyed out and
   non-clickable in both the Remote Compose and Glance paths.
-- Large 6x3 hosts (>=460x340dp) use a dedicated SIX_BY_THREE spec/layout
+- Resize bounds are constrained in `earbuds_widget_info.xml` to
+  `184x84dp`–`540x360dp`. `pickSpec()` routes standard 3x2/4x2/4x3/4x4 hosts
+  (`heightDp >= 140 && widthDp >= 270`) to `HERO_4X2`, narrower tall cards
+  (`widthDp < 270`) to `SQUARE_2X2`, and single-row strips across `245dp`/`340dp`
+  breakpoints (`COMPACT_2X1`, `STRIP_3X1`, `BAR_4X1`).
+- Large 6x3 hosts (`>=460x310dp`) use a dedicated `SIX_BY_THREE` spec/layout
   with a large centered buds/name/status header, a large three-arc battery row,
   and compact centered mode buttons in both Remote Compose and Glance fallback
   paths so the artwork/readouts take visual priority.
-- Wide 6x2 hosts (>=460x240dp) use a dedicated SIX_BY_TWO spec/layout with
+- Wide 6x2 hosts (`>=440x220dp`) use a dedicated `SIX_BY_TWO` spec/layout with
   large buds/name/status on the left, a large three-arc row on the right, and
   compact centered mode buttons at the bottom in both renderers.
+- `fitScale()` is clamped to `0.65..1.25`, `modeButtonHeightDp()` keeps mode
+  buttons inside `44–58dp` (bounded by host height), `modeTrackWidthDp()` caps
+  wide-card mode tracks at `380dp`, and single-row right-side controls use
+  flex weight (`weight(1f)` / `defaultWeight()`) instead of rigid exact-sum
+  widths so buttons never balloon or clip.
 - EarbudsWidgetUpdater debounces noise-mode-only updates by 400ms so brief
   one-ear ANC/placement transitions while removing earbuds do not flicker the
   widget; direct widget taps and battery/connection updates remain immediate.

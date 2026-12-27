@@ -308,6 +308,8 @@ internal object ExperimentalWidgetRenderer {
                 night = night,
                 spec = spec,
                 scale = scale,
+                widthDp = widthDp,
+                heightDp = heightDp,
                 previousPcts = previousPcts,
                 fontScale = fontScale,
             )
@@ -621,6 +623,8 @@ private fun RemoteComposeEarbudsContent(
     night: Boolean,
     spec: OgxSpec,
     scale: Float,
+    widthDp: Float,
+    heightDp: Float,
     previousPcts: WidgetArcSeed,
     fontScale: Float,
 ) {
@@ -660,31 +664,31 @@ private fun RemoteComposeEarbudsContent(
     RemoteBox(modifier = rootModifier) {
         when (spec) {
             COMPACT_2X1 -> RemoteCompact2x1(
-                widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
+                widgetId, displaySnapshot, labels, palette, scale, heightDp, connected, currentTileMode,
                 animations = animations, openAppAction = openAppAction,
             )
             STRIP_3X1 -> RemoteStrip3x1(
-                widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
+                widgetId, displaySnapshot, labels, palette, scale, heightDp, connected, currentTileMode,
                 animations, openAppAction,
             )
             BAR_4X1 -> RemoteBar4x1(
-                widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
+                widgetId, displaySnapshot, labels, palette, scale, heightDp, connected, currentTileMode,
                 animations, openAppAction,
             )
             SQUARE_2X2 -> RemoteSquare2x2(
-                widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
+                widgetId, displaySnapshot, labels, palette, scale, heightDp, connected, currentTileMode,
                 animations, openAppAction,
             )
             SIX_BY_THREE -> RemoteSixByThree(
-                widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
+                widgetId, displaySnapshot, labels, palette, scale, widthDp, heightDp, connected, currentTileMode,
                 animations, openAppAction,
             )
             SIX_BY_TWO -> RemoteSixByTwo(
-                widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
+                widgetId, displaySnapshot, labels, palette, scale, widthDp, heightDp, connected, currentTileMode,
                 animations, openAppAction,
             )
             else -> RemoteHero4x2(
-                widgetId, displaySnapshot, labels, palette, scale, connected, currentTileMode,
+                widgetId, displaySnapshot, labels, palette, scale, widthDp, heightDp, connected, currentTileMode,
                 animations, openAppAction,
             )
         }
@@ -804,6 +808,7 @@ private fun RemoteCompact2x1(
     labels: WidgetLabels,
     palette: RtPalette,
     s: Float,
+    hostHeightDp: Float,
     connected: Boolean,
     currentMode: TileMode,
     animations: RemoteWidgetAnimations,
@@ -811,7 +816,10 @@ private fun RemoteCompact2x1(
 ) {
     val controlsEnabled = connected && !snapshot.inCase
     val colorLevel = animations.controlsLevel
-    val shape = RemoteRoundedCornerShape((16f * s).rdp)
+    val vPad = 8f * s
+    val pillH = modeButtonHeightDp(54f, s, hostHeightDp, vPad)
+    val pillRadius = (16f * s).coerceIn(12f, 18f)
+    val shape = RemoteRoundedCornerShape(pillRadius.rdp)
     val pillBaseBg = remoteColorLerp(palette.tileBgDim, palette.tileBg, colorLevel)
     val pillFgIcon = remoteColorLerp(
         palette.tileIconDim,
@@ -830,27 +838,10 @@ private fun RemoteCompact2x1(
             TileMode.Anc -> it.pressAnc
         }
     }
-    var pillModifier = RemoteModifier
-        .width((76f * s).rdp)
-        .height((54f * s).rdp)
-        .scale(pressScale)
-        .clip(shape)
-        .background(pillBaseBg)
-    if (controlsEnabled) {
-        val pending = rememberPendingIntentAction { context ->
-            buildNoisePendingIntent(context, widgetId, cycle = true, mode = null)
-        }
-        val slotIndex = currentMode.stateIndex
-        pillModifier = pillModifier
-            .onTouchDown(valueChangeAction(animations.pressedSlot, slotIndex.ri))
-            .onTouchUp(valueChangeAction(animations.pressedSlot, (-1).ri))
-            .onTouchCancel(valueChangeAction(animations.pressedSlot, (-1).ri))
-            .clickable(pending)
-    }
     RemoteRow(
         modifier = RemoteModifier
             .fillMaxSize()
-            .padding(horizontal = (10f * s).rdp, vertical = (8f * s).rdp),
+            .padding(horizontal = (10f * s).rdp, vertical = vPad.rdp),
         verticalAlignment = RemoteAlignment.CenterVertically,
     ) {
         RemoteCollapsibleRow(
@@ -895,11 +886,28 @@ private fun RemoteCompact2x1(
         ) {
             RemoteBox(RemoteModifier.width((1f * s).rdp).height((34f * s).rdp).background(palette.divider))
         }
+        var pillModifier = RemoteModifier
+            .weight(1f.rf)
+            .height(pillH.rdp)
+            .scale(pressScale)
+            .clip(shape)
+            .background(pillBaseBg)
+        if (controlsEnabled) {
+            val pending = rememberPendingIntentAction { context ->
+                buildNoisePendingIntent(context, widgetId, cycle = true, mode = null)
+            }
+            val slotIndex = currentMode.stateIndex
+            pillModifier = pillModifier
+                .onTouchDown(valueChangeAction(animations.pressedSlot, slotIndex.ri))
+                .onTouchUp(valueChangeAction(animations.pressedSlot, (-1).ri))
+                .onTouchCancel(valueChangeAction(animations.pressedSlot, (-1).ri))
+                .clickable(pending)
+        }
         RemoteBox(modifier = pillModifier, contentAlignment = RemoteAlignment.Center) {
             if (controlsEnabled || animations.controlsLeaving) {
                 RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
                     val ch = remote.component.height
-                    val radiusPx = ch * (16f / 54f)
+                    val radiusPx = ch * (pillRadius / pillH)
                     val highlightPaint = RemotePaint().apply {
                         style = RemotePaintingStyle.Fill
                         color = palette.activeTileBg.copy(alpha = animations.highlightAlpha * colorLevel)
@@ -919,13 +927,13 @@ private fun RemoteCompact2x1(
                 RemoteNoiseIconCanvas(
                     mode = currentMode,
                     color = pillFgIcon,
-                    size = 20f * s,
+                    size = (20f * s).coerceIn(16f, 22f),
                 )
                 RemoteBox(RemoteModifier.height((2f * s).rdp))
                 RemoteText(
                     text = shortLabel(currentMode, labels).rs,
                     color = pillFgText,
-                    fontSize = remoteTextUnit(10f * s),
+                    fontSize = remoteTextUnit((10f * s).coerceIn(9f, 11.5f)),
                     fontWeight = RemoteFontWeight.Bold,
                     maxLines = 1,
                     overflow = RemoteTextOverflow.Ellipsis,
@@ -945,16 +953,19 @@ private fun RemoteStrip3x1(
     labels: WidgetLabels,
     palette: RtPalette,
     s: Float,
+    hostHeightDp: Float,
     connected: Boolean,
     currentMode: TileMode,
     animations: RemoteWidgetAnimations,
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val vPad = 8f * s
+    val trackH = modeButtonHeightDp(54f, s, hostHeightDp, vPad)
     RemoteRow(
         modifier = RemoteModifier
             .fillMaxSize()
-            .padding(horizontal = (10f * s).rdp, vertical = (8f * s).rdp),
+            .padding(horizontal = (10f * s).rdp, vertical = vPad.rdp),
         verticalAlignment = RemoteAlignment.CenterVertically,
     ) {
         RemoteCollapsibleRow(
@@ -998,13 +1009,13 @@ private fun RemoteStrip3x1(
             palette = palette,
             controlsEnabled = controlsEnabled,
             useShort = true,
-            height = 54f * s,
-            radius = 12f * s,
-            iconSize = 18f * s,
-            labelSize = 9f * s,
+            height = trackH,
+            radius = (12f * s).coerceIn(10f, 15f),
+            iconSize = (18f * s).coerceIn(15f, 20f),
+            labelSize = (9f * s).coerceIn(8.5f, 10.5f),
             gap = 3f * s,
             animations = animations,
-            modifier = RemoteModifier.width((152f * s).rdp),
+            modifier = RemoteModifier.weight(1f.rf),
         )
     }
 }
@@ -1018,16 +1029,19 @@ private fun RemoteBar4x1(
     labels: WidgetLabels,
     palette: RtPalette,
     s: Float,
+    hostHeightDp: Float,
     connected: Boolean,
     currentMode: TileMode,
     animations: RemoteWidgetAnimations,
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val vPad = 10f * s
+    val trackH = modeButtonHeightDp(54f, s, hostHeightDp, vPad)
     RemoteRow(
         modifier = RemoteModifier
             .fillMaxSize()
-            .padding(horizontal = (12f * s).rdp, vertical = (10f * s).rdp),
+            .padding(horizontal = (12f * s).rdp, vertical = vPad.rdp),
         verticalAlignment = RemoteAlignment.CenterVertically,
     ) {
         RemoteRow(
@@ -1078,13 +1092,13 @@ private fun RemoteBar4x1(
             palette = palette,
             controlsEnabled = controlsEnabled,
             useShort = true,
-            height = 56f * s,
-            radius = 13f * s,
-            iconSize = 18f * s,
-            labelSize = 10f * s,
+            height = trackH,
+            radius = (13f * s).coerceIn(11f, 15f),
+            iconSize = (18f * s).coerceIn(16f, 20f),
+            labelSize = (10f * s).coerceIn(9f, 11f),
             gap = 3f * s,
             animations = animations,
-            modifier = RemoteModifier.width((184f * s).rdp),
+            modifier = RemoteModifier.weight(1f.rf),
         )
     }
 }
@@ -1098,14 +1112,17 @@ private fun RemoteSquare2x2(
     labels: WidgetLabels,
     palette: RtPalette,
     s: Float,
+    hostHeightDp: Float,
     connected: Boolean,
     currentMode: TileMode,
     animations: RemoteWidgetAnimations,
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val pad = 12f * s
+    val trackH = modeButtonHeightDp(52f, s, hostHeightDp, pad)
     RemoteColumn(
-        modifier = RemoteModifier.fillMaxSize().padding((12f * s).rdp),
+        modifier = RemoteModifier.fillMaxSize().padding(pad.rdp),
     ) {
         RemoteRow(
             modifier = RemoteModifier
@@ -1171,10 +1188,10 @@ private fun RemoteSquare2x2(
             palette = palette,
             controlsEnabled = controlsEnabled,
             useShort = true,
-            height = 54f * s,
-            radius = 12f * s,
-            iconSize = 18f * s,
-            labelSize = 9.5f * s,
+            height = trackH,
+            radius = (12f * s).coerceIn(10f, 15f),
+            iconSize = (18f * s).coerceIn(16f, 20f),
+            labelSize = (9.5f * s).coerceIn(8.5f, 11f),
             gap = 3f * s,
             animations = animations,
             modifier = RemoteModifier.fillMaxWidth(),
@@ -1191,16 +1208,23 @@ private fun RemoteHero4x2(
     labels: WidgetLabels,
     palette: RtPalette,
     s: Float,
+    hostWidthDp: Float,
+    hostHeightDp: Float,
     connected: Boolean,
     currentMode: TileMode,
     animations: RemoteWidgetAnimations,
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val hPad = 16f * s
+    val vPad = 14f * s
+    val trackH = modeButtonHeightDp(54f, s, hostHeightDp, vPad)
+    val trackW = modeTrackWidthDp(hostWidthDp, hPad)
     RemoteColumn(
         modifier = RemoteModifier
             .fillMaxSize()
-            .padding(horizontal = (16f * s).rdp, vertical = (14f * s).rdp),
+            .padding(horizontal = hPad.rdp, vertical = vPad.rdp),
+        horizontalAlignment = RemoteAlignment.CenterHorizontally,
     ) {
         RemoteRow(
             modifier = RemoteModifier.fillMaxWidth(),
@@ -1272,14 +1296,14 @@ private fun RemoteHero4x2(
             labels = labels,
             palette = palette,
             controlsEnabled = controlsEnabled,
-            useShort = false,
-            height = 58f * s,
-            radius = 15f * s,
-            iconSize = 20f * s,
-            labelSize = 11f * s,
+            useShort = hostWidthDp < 330f,
+            height = trackH,
+            radius = (14f * s).coerceIn(12f, 16f),
+            iconSize = (19f * s).coerceIn(17f, 21f),
+            labelSize = (11f * s).coerceIn(9.5f, 12f),
             gap = 4f * s,
             animations = animations,
-            modifier = RemoteModifier.fillMaxWidth(),
+            modifier = RemoteModifier.width(trackW.rdp),
         )
     }
 }
@@ -1296,16 +1320,23 @@ private fun RemoteSixByTwo(
     labels: WidgetLabels,
     palette: RtPalette,
     s: Float,
+    hostWidthDp: Float,
+    hostHeightDp: Float,
     connected: Boolean,
     currentMode: TileMode,
     animations: RemoteWidgetAnimations,
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val hPad = 18f * s
+    val vPad = 14f * s
+    val trackH = modeButtonHeightDp(54f, s, hostHeightDp, vPad)
+    val trackW = modeTrackWidthDp(hostWidthDp, hPad)
     RemoteColumn(
         modifier = RemoteModifier
             .fillMaxSize()
-            .padding(horizontal = (18f * s).rdp, vertical = (14f * s).rdp),
+            .padding(horizontal = hPad.rdp, vertical = vPad.rdp),
+        horizontalAlignment = RemoteAlignment.CenterHorizontally,
     ) {
         RemoteRow(
             modifier = RemoteModifier.fillMaxWidth(),
@@ -1378,13 +1409,13 @@ private fun RemoteSixByTwo(
             palette = palette,
             controlsEnabled = controlsEnabled,
             useShort = false,
-            height = 58f * s,
-            radius = 15f * s,
-            iconSize = 20f * s,
-            labelSize = 11.5f * s,
+            height = trackH,
+            radius = (14f * s).coerceIn(12f, 16f),
+            iconSize = (19f * s).coerceIn(17f, 21f),
+            labelSize = (11.5f * s).coerceIn(10f, 12f),
             gap = 4f * s,
             animations = animations,
-            modifier = RemoteModifier.fillMaxWidth(),
+            modifier = RemoteModifier.width(trackW.rdp),
         )
     }
 }
@@ -1398,16 +1429,22 @@ private fun RemoteSixByThree(
     labels: WidgetLabels,
     palette: RtPalette,
     s: Float,
+    hostWidthDp: Float,
+    hostHeightDp: Float,
     connected: Boolean,
     currentMode: TileMode,
     animations: RemoteWidgetAnimations,
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
+    val hPad = 22f * s
+    val vPad = 16f * s
+    val trackH = modeButtonHeightDp(56f, s, hostHeightDp, vPad)
+    val trackW = modeTrackWidthDp(hostWidthDp, hPad)
     RemoteColumn(
         modifier = RemoteModifier
             .fillMaxSize()
-            .padding(horizontal = (22f * s).rdp, vertical = (16f * s).rdp),
+            .padding(horizontal = hPad.rdp, vertical = vPad.rdp),
         horizontalAlignment = RemoteAlignment.CenterHorizontally,
     ) {
         RemoteColumn(
@@ -1491,13 +1528,13 @@ private fun RemoteSixByThree(
             palette = palette,
             controlsEnabled = controlsEnabled,
             useShort = false,
-            height = 60f * s,
-            radius = 16f * s,
-            iconSize = 20f * s,
-            labelSize = 12f * s,
+            height = trackH,
+            radius = (15f * s).coerceIn(13f, 17f),
+            iconSize = (20f * s).coerceIn(18f, 22f),
+            labelSize = (12f * s).coerceIn(10.5f, 12.5f),
             gap = 4f * s,
             animations = animations,
-            modifier = RemoteModifier.fillMaxWidth(),
+            modifier = RemoteModifier.width(trackW.rdp),
         )
     }
 }
