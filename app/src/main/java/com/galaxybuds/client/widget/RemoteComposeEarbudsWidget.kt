@@ -1226,6 +1226,7 @@ private fun RemoteHero4x2(
             .padding(horizontal = hPad.rdp, vertical = vPad.rdp),
         horizontalAlignment = RemoteAlignment.CenterHorizontally,
     ) {
+        RemoteBox(RemoteModifier.weight(0.35f.rf))
         RemoteRow(
             modifier = RemoteModifier.fillMaxWidth(),
             verticalAlignment = RemoteAlignment.CenterVertically,
@@ -1289,7 +1290,7 @@ private fun RemoteHero4x2(
                 )
             }
         }
-        RemoteBox(RemoteModifier.weight(1f.rf))
+        RemoteBox(RemoteModifier.weight(0.65f.rf))
         RemoteModeTrack(
             widgetId = widgetId,
             currentMode = currentMode,
@@ -1338,6 +1339,7 @@ private fun RemoteSixByTwo(
             .padding(horizontal = hPad.rdp, vertical = vPad.rdp),
         horizontalAlignment = RemoteAlignment.CenterHorizontally,
     ) {
+        RemoteBox(RemoteModifier.weight(0.35f.rf))
         RemoteRow(
             modifier = RemoteModifier.fillMaxWidth(),
             verticalAlignment = RemoteAlignment.CenterVertically,
@@ -1401,7 +1403,7 @@ private fun RemoteSixByTwo(
                 )
             }
         }
-        RemoteBox(RemoteModifier.weight(1f.rf))
+        RemoteBox(RemoteModifier.weight(0.65f.rf))
         RemoteModeTrack(
             widgetId = widgetId,
             currentMode = currentMode,
@@ -1437,9 +1439,9 @@ private fun RemoteSixByThree(
     openAppAction: androidx.compose.remote.creation.compose.action.RemoteAction,
 ) {
     val controlsEnabled = connected && !snapshot.inCase
-    val hPad = 22f * s
-    val vPad = 16f * s
-    val trackH = modeButtonHeightDp(56f, s, hostHeightDp, vPad)
+    val hPad = 18f * s
+    val vPad = (12f * s).coerceAtLeast(8f)
+    val trackH = modeButtonHeightDp(54f, s, hostHeightDp, vPad)
     val trackW = modeTrackWidthDp(hostWidthDp, hPad)
     RemoteColumn(
         modifier = RemoteModifier
@@ -1451,12 +1453,12 @@ private fun RemoteSixByThree(
             modifier = RemoteModifier.fillMaxWidth().openAppOnTap(connected, openAppAction, palette.bg),
             horizontalAlignment = RemoteAlignment.CenterHorizontally,
         ) {
-            RemoteTwinBuds(sizeWidth = 176f * s, sizeHeight = 104f * s, night = palette.night)
+            RemoteTwinBuds(sizeWidth = 152f * s, sizeHeight = 88f * s, night = palette.night)
             RemoteBox(RemoteModifier.height((4f * s).rdp))
             RemoteText(
                 text = snapshot.deviceName.rs,
                 color = palette.textPrimary,
-                fontSize = remoteTextUnit(20f * s),
+                fontSize = remoteTextUnit(19f * s),
                 fontWeight = RemoteFontWeight.Bold,
                 maxLines = 1,
                 overflow = RemoteTextOverflow.Ellipsis,
@@ -1464,18 +1466,18 @@ private fun RemoteSixByThree(
             )
             RemoteBox(RemoteModifier.height((2f * s).rdp))
             RemoteRow(verticalAlignment = RemoteAlignment.CenterVertically) {
-                RemoteStatusDot(connected = connected, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, size = 8f * s)
+                RemoteStatusDot(connected = connected, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, size = 7f * s)
                 RemoteBox(RemoteModifier.width((6f * s).rdp).height((1f * s).rdp))
                 RemoteText(
                     text = (if (connected) labels.connected else labels.disconnected).rs,
                     color = palette.textMuted,
-                    fontSize = remoteTextUnit(12.5f * s),
+                    fontSize = remoteTextUnit(12f * s),
                     fontWeight = RemoteFontWeight.Medium,
                     maxLines = 1,
                 )
             }
         }
-        RemoteBox(RemoteModifier.weight(0.25f.rf))
+        RemoteBox(RemoteModifier.weight(1f.rf))
         RemoteRow(
             modifier = RemoteModifier.fillMaxWidth().openAppOnTap(connected, openAppAction, palette.bg),
             verticalAlignment = RemoteAlignment.CenterVertically,
@@ -1486,9 +1488,9 @@ private fun RemoteSixByThree(
             ) {
                 RemoteArcColumn(
                     pct = snapshot.leftPct, kind = RemoteArcKind.Left, charging = snapshot.leftCharging,
-                    connected = connected, palette = palette, arcSize = 70f * s, stroke = 4.4f,
+                    connected = connected, palette = palette, arcSize = 60f * s, stroke = 4.3f,
                     labelConnected = fullBatteryText(labels.leftFull, snapshot.leftPct, true), labelDisconnected = fullBatteryText(labels.leftFull, snapshot.leftPct, false),
-                    labelSize = 13f * s, labelColor = palette.textPrimary,
+                    labelSize = 12f * s, labelColor = palette.textPrimary,
                     topGap = 4f * s,
                     width = null, level = animations.leftLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
@@ -1499,9 +1501,9 @@ private fun RemoteSixByThree(
             ) {
                 RemoteArcColumn(
                     pct = snapshot.rightPct, kind = RemoteArcKind.Right, charging = snapshot.rightCharging,
-                    connected = connected, palette = palette, arcSize = 70f * s, stroke = 4.4f,
+                    connected = connected, palette = palette, arcSize = 60f * s, stroke = 4.3f,
                     labelConnected = fullBatteryText(labels.rightFull, snapshot.rightPct, true), labelDisconnected = fullBatteryText(labels.rightFull, snapshot.rightPct, false),
-                    labelSize = 13f * s, labelColor = palette.textPrimary,
+                    labelSize = 12f * s, labelColor = palette.textPrimary,
                     topGap = 4f * s,
                     width = null, level = animations.rightLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
@@ -1512,26 +1514,26 @@ private fun RemoteSixByThree(
             ) {
                 RemoteArcColumn(
                     pct = snapshot.casePct, kind = RemoteArcKind.Case, charging = snapshot.caseCharging,
-                    connected = connected, palette = palette, arcSize = 70f * s, stroke = 4.4f,
+                    connected = connected, palette = palette, arcSize = 60f * s, stroke = 4.3f,
                     labelConnected = fullBatteryText(labels.caseFull, snapshot.casePct, true), labelDisconnected = fullBatteryText(labels.caseFull, snapshot.casePct, false),
-                    labelSize = 13f * s, labelColor = palette.textPrimary,
+                    labelSize = 12f * s, labelColor = palette.textPrimary,
                     topGap = 4f * s,
                     width = null, level = animations.caseLevel, connectionLevel = animations.connectionLevel, clockDurationSeconds = animations.ambientClockSeconds, fontScale = animations.fontScale, isDisconnecting = animations.isDisconnecting,
                 )
             }
         }
-        RemoteBox(RemoteModifier.weight(0.25f.rf))
+        RemoteBox(RemoteModifier.weight(1f.rf))
         RemoteModeTrack(
             widgetId = widgetId,
             currentMode = currentMode,
             labels = labels,
             palette = palette,
             controlsEnabled = controlsEnabled,
-            useShort = false,
+            useShort = hostWidthDp < 330f,
             height = trackH,
-            radius = (15f * s).coerceIn(13f, 17f),
-            iconSize = (20f * s).coerceIn(18f, 22f),
-            labelSize = (12f * s).coerceIn(10.5f, 12.5f),
+            radius = (14f * s).coerceIn(12f, 16f),
+            iconSize = (19f * s).coerceIn(17f, 21f),
+            labelSize = (11.5f * s).coerceIn(10f, 12f),
             gap = 4f * s,
             animations = animations,
             modifier = RemoteModifier.width(trackW.rdp),

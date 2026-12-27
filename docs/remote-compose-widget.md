@@ -66,17 +66,19 @@ No Wear OS widget library or Wear widget classes are used.
   buds are in the closed case (caseClosed), noise controls are greyed out and
   non-clickable in both the Remote Compose and Glance paths.
 - Resize bounds are constrained in `earbuds_widget_info.xml` to
-  `184x84dp`–`540x360dp`. `pickSpec()` routes standard 3x2/4x2/4x3/4x4 hosts
-  (`heightDp >= 140 && widthDp >= 270`) to `HERO_4X2`, narrower tall cards
+  `184x84dp`–`540x360dp`. `pickSpec()` routes tall/near-square hosts (3x3, 4x3,
+  4x4, and 6x3: `widthDp >= 270 && heightDp >= 225`, excluding wide 6x2 banners)
+  to the stacked centered `SIX_BY_THREE` hero (`OgxSpec(380, 300, 28)`),
+  standard 3x2/4x2 landscape cards to `HERO_4X2`, narrower tall cards
   (`widthDp < 270`) to `SQUARE_2X2`, and single-row strips across `245dp`/`340dp`
   breakpoints (`COMPACT_2X1`, `STRIP_3X1`, `BAR_4X1`).
-- Large 6x3 hosts (`>=460x310dp`) use a dedicated `SIX_BY_THREE` spec/layout
-  with a large centered buds/name/status header, a large three-arc battery row,
-  and compact centered mode buttons in both Remote Compose and Glance fallback
-  paths so the artwork/readouts take visual priority.
-- Wide 6x2 hosts (`>=440x220dp`) use a dedicated `SIX_BY_TWO` spec/layout with
-  large buds/name/status on the left, a large three-arc row on the right, and
-  compact centered mode buttons at the bottom in both renderers.
+- Wide 6x2 banners (`widthDp >= 440`, `heightDp in 220..289dp`) use `SIX_BY_TWO`
+  with large buds/name/status on the left, a large three-arc row on the right,
+  and compact centered mode buttons at the bottom in both renderers.
+- Tall stacked cards (`SIX_BY_THREE`) render a large centered buds/name/status
+  header, a generous three-arc battery row filling the middle, and clamped
+  centered mode buttons at the bottom (`useShort` below `330dp` wide) in both
+  Remote Compose and Glance fallback paths.
 - `fitScale()` is clamped to `0.65..1.25`, `modeButtonHeightDp()` keeps mode
   buttons inside `44–58dp` (bounded by host height), `modeTrackWidthDp()` caps
   wide-card mode tracks at `380dp`, and single-row right-side controls use

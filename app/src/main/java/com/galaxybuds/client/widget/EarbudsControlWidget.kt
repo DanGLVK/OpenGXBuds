@@ -967,6 +967,7 @@ private fun Hero4x2Content(
         modifier = GlanceModifier.fillMaxSize().padding(horizontal = hPad.dp, vertical = vPad.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Spacer(GlanceModifier.defaultWeight())
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1126,6 +1127,7 @@ private fun SixByTwoContent(
             .padding(horizontal = hPad.dp, vertical = vPad.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Spacer(GlanceModifier.defaultWeight())
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1234,9 +1236,9 @@ private fun SixByThreeContent(
 ) {
     val controlsEnabled = connected && !snapshot.inCase
     val openApp = actionStartActivity<MainActivity>()
-    val hPad = 22f * s
-    val vPad = 16f * s
-    val btnH = modeButtonHeightDp(56f, s, hostH, vPad)
+    val hPad = 18f * s
+    val vPad = (12f * s).coerceAtLeast(8f)
+    val btnH = modeButtonHeightDp(54f, s, hostH, vPad)
     val trackW = modeTrackWidthDp(hostW, hPad)
     Column(
         modifier = GlanceModifier.fillMaxSize()
@@ -1247,11 +1249,11 @@ private fun SixByThreeContent(
             modifier = GlanceModifier.fillMaxWidth().clickable(openApp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            WBuds(width = (176f * s).dp, height = (104f * s).dp)
+            WBuds(width = (152f * s).dp, height = (88f * s).dp)
             Spacer(GlanceModifier.height((4f * s).dp))
             WText(
                 snapshot.deviceName,
-                (20f * s).sp,
+                (19f * s).sp,
                 OgxTextPrimary,
                 FontWeight.Bold,
                 maxLines = 1,
@@ -1260,14 +1262,14 @@ private fun SixByThreeContent(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(
                     GlanceModifier
-                        .size((8f * s).dp)
+                        .size((7f * s).dp)
                         .background(if (connected) OgxStatusOn else OgxStatusOff)
-                        .cornerRadius((4f * s).dp),
+                        .cornerRadius((3.5f * s).dp),
                 )
                 Spacer(GlanceModifier.width((6f * s).dp))
                 WText(
                     if (connected) labels.connected else labels.disconnected,
-                    (12.5f * s).sp,
+                    (12f * s).sp,
                     OgxTextMuted,
                     FontWeight.Medium,
                     maxLines = 1,
@@ -1281,25 +1283,25 @@ private fun SixByThreeContent(
         ) {
             ArcColumn(
                 pct = snapshot.leftPct, kind = ArcKind.Left, charging = snapshot.leftCharging,
-                connected = connected, night = night, arcSize = (70f * s).dp, stroke = 4.4f,
+                connected = connected, night = night, arcSize = (60f * s).dp, stroke = 4.3f,
                 label = fullBatteryLabel(labels.leftFull, snapshot.leftPct, connected),
-                labelSize = (13f * s).sp, labelColor = OgxTextPrimary,
+                labelSize = (12f * s).sp, labelColor = OgxTextPrimary,
                 labelWeight = FontWeight.Medium, topGap = (4f * s).dp,
                 modifier = GlanceModifier.defaultWeight(),
             )
             ArcColumn(
                 pct = snapshot.rightPct, kind = ArcKind.Right, charging = snapshot.rightCharging,
-                connected = connected, night = night, arcSize = (70f * s).dp, stroke = 4.4f,
+                connected = connected, night = night, arcSize = (60f * s).dp, stroke = 4.3f,
                 label = fullBatteryLabel(labels.rightFull, snapshot.rightPct, connected),
-                labelSize = (13f * s).sp, labelColor = OgxTextPrimary,
+                labelSize = (12f * s).sp, labelColor = OgxTextPrimary,
                 labelWeight = FontWeight.Medium, topGap = (4f * s).dp,
                 modifier = GlanceModifier.defaultWeight(),
             )
             ArcColumn(
                 pct = snapshot.casePct, kind = ArcKind.Case, charging = snapshot.caseCharging,
-                connected = connected, night = night, arcSize = (70f * s).dp, stroke = 4.4f,
+                connected = connected, night = night, arcSize = (60f * s).dp, stroke = 4.3f,
                 label = fullBatteryLabel(labels.caseFull, snapshot.casePct, connected),
-                labelSize = (13f * s).sp, labelColor = OgxTextPrimary,
+                labelSize = (12f * s).sp, labelColor = OgxTextPrimary,
                 labelWeight = FontWeight.Medium, topGap = (4f * s).dp,
                 modifier = GlanceModifier.defaultWeight(),
             )
@@ -1313,24 +1315,24 @@ private fun SixByThreeContent(
                 mode = NoiseControlMode.Off, currentMode = snapshot.noiseMode,
                 connected = controlsEnabled, labels = labels, s = s,
                 modifier = GlanceModifier.defaultWeight(),
-                height = btnH, radius = (15f * s).coerceIn(13f, 17f), iconSize = (20f * s).coerceIn(18f, 22f),
-                labelSize = (12f * s).coerceIn(10.5f, 12.5f), useShortLabel = false,
+                height = btnH, radius = (14f * s).coerceIn(12f, 16f), iconSize = (19f * s).coerceIn(17f, 21f),
+                labelSize = (11.5f * s).coerceIn(10f, 12f), useShortLabel = hostW < 330f,
             )
             Spacer(GlanceModifier.width((8f * s).dp))
             NoiseTile(
                 mode = NoiseControlMode.AmbientSound, currentMode = snapshot.noiseMode,
                 connected = controlsEnabled, labels = labels, s = s,
                 modifier = GlanceModifier.defaultWeight(),
-                height = btnH, radius = (15f * s).coerceIn(13f, 17f), iconSize = (20f * s).coerceIn(18f, 22f),
-                labelSize = (12f * s).coerceIn(10.5f, 12.5f), useShortLabel = false,
+                height = btnH, radius = (14f * s).coerceIn(12f, 16f), iconSize = (19f * s).coerceIn(17f, 21f),
+                labelSize = (11.5f * s).coerceIn(10f, 12f), useShortLabel = hostW < 330f,
             )
             Spacer(GlanceModifier.width((8f * s).dp))
             NoiseTile(
                 mode = NoiseControlMode.NoiseReduction, currentMode = snapshot.noiseMode,
                 connected = controlsEnabled, labels = labels, s = s,
                 modifier = GlanceModifier.defaultWeight(),
-                height = btnH, radius = (15f * s).coerceIn(13f, 17f), iconSize = (20f * s).coerceIn(18f, 22f),
-                labelSize = (12f * s).coerceIn(10.5f, 12.5f), useShortLabel = false,
+                height = btnH, radius = (14f * s).coerceIn(12f, 16f), iconSize = (19f * s).coerceIn(17f, 21f),
+                labelSize = (11.5f * s).coerceIn(10f, 12f), useShortLabel = hostW < 330f,
             )
         }
     }

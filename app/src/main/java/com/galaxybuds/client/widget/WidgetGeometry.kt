@@ -10,21 +10,22 @@ internal val STRIP_3X1 = OgxSpec(282f, 84f, 22f)
 internal val BAR_4X1 = OgxSpec(380f, 84f, 22f)
 internal val HERO_4X2 = OgxSpec(380f, 180f, 26f)
 internal val SIX_BY_TWO = OgxSpec(480f, 250f, 28f)
-internal val SIX_BY_THREE = OgxSpec(440f, 340f, 30f)
+internal val SIX_BY_THREE = OgxSpec(380f, 300f, 28f)
 
 internal const val MIN_MODE_BUTTON_HEIGHT_DP = 44f
 internal const val MAX_MODE_BUTTON_HEIGHT_DP = 58f
 internal const val MAX_MODE_TRACK_WIDTH_DP = 380f
 
 internal fun pickSpec(widthDp: Float, heightDp: Float): OgxSpec = when {
-    // Large Samsung 6x3 and 6x2 hosts get dedicated layouts rather than
-    // stretching the 4x2 card.
-    widthDp >= 460f && heightDp >= 310f -> SIX_BY_THREE
-    widthDp >= 440f && heightDp >= 220f -> SIX_BY_TWO
-    // Route standard 3x2, 4x2, 4x3, and 4x4 hosts to HERO_4X2; previously
-    // `widthDp < heightDp * 2.0f` misclassified even 4x2 (350x190) and 4x4
-    // (380x360) as SQUARE_2X2, blowing buttons up to 80–108dp tall.
+    // Wide 6x2 banners (e.g. 480x250) keep the side-by-side layout.
+    widthDp >= 440f && heightDp in 220f..289f -> SIX_BY_TWO
+    // Tall / near-square cards (3x3, 4x3, 4x4, 6x3) use the centered vertical
+    // hero stack so they fill height gracefully instead of leaving a dead void
+    // inside the wide 4x2 landscape card.
+    widthDp >= 270f && heightDp >= 225f -> SIX_BY_THREE
+    // Narrow multi-row cards (2x2, 2x3, 2x4).
     heightDp >= 140f && widthDp < 270f -> SQUARE_2X2
+    // Standard 3x2 / 4x2 landscape hero cards.
     heightDp >= 140f -> HERO_4X2
     // Single-row heights: keep 2x1 spacious instead of cramming 3 tiny tiles.
     widthDp < 245f -> COMPACT_2X1
