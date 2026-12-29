@@ -139,9 +139,7 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
                 modifier = Modifier.heightIn(min = 48.dp).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                // Less strict check: allow if wearing OR idle (to help if sensors are glitchy)
-                val isBothInEar = (state.placementL == PlacementState.Wearing || state.placementL == PlacementState.Idle) && 
-                                 (state.placementR == PlacementState.Wearing || state.placementR == PlacementState.Idle)
+                val isBothInEar = state.placementL.isInEar() && state.placementR.isInEar()
                 
                 if (!state.fitTestActive && !isBothInEar && state.connected) {
                     Text(
@@ -158,8 +156,7 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
 
             // Button area - Fixed height
             Box(modifier = Modifier.height(64.dp), contentAlignment = Alignment.Center) {
-                val isBothInEar = (state.placementL == PlacementState.Wearing || state.placementL == PlacementState.Idle) && 
-                                 (state.placementR == PlacementState.Wearing || state.placementR == PlacementState.Idle)
+                val isBothInEar = state.placementL.isInEar() && state.placementR.isInEar()
                 
                 if (!state.fitTestActive) {
                     Button(
@@ -189,7 +186,7 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
                     side = EarSide.LEFT,
                     image = state.leftImage,
                     deviceColor = state.deviceColor,
-                    connected = state.connected,
+                    connected = state.connected && state.placementL.isSideOnline(),
                     placement = state.placementL,
                     result = state.fitTestLeft
                 )
@@ -198,7 +195,7 @@ fun FitTestScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()) 
                     side = EarSide.RIGHT,
                     image = state.rightImage,
                     deviceColor = state.deviceColor,
-                    connected = state.connected,
+                    connected = state.connected && state.placementR.isSideOnline(),
                     placement = state.placementR,
                     result = state.fitTestRight
                 )
@@ -266,7 +263,7 @@ fun FitBudItem(
         
         // Status area - Reserved minimum height
         Box(modifier = Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
-            val isInEar = placement == PlacementState.Wearing || placement == PlacementState.Idle
+            val isInEar = placement.isInEar()
             val (statusRes, statusColor) = when {
                 !connected -> R.string.disconnected to MaterialTheme.colorScheme.onSurfaceVariant
                 isInEar -> R.string.in_ear to MaterialTheme.colorScheme.primary
@@ -301,3 +298,8 @@ fun FitBudItem(
         }
     }
 }
+
+private fun PlacementState.isInEar(): Boolean = this == PlacementState.Wearing
+
+private fun PlacementState.isSideOnline(): Boolean =
+    this != PlacementState.Disconnected && this != PlacementState.ClosedCase
