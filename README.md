@@ -60,10 +60,12 @@ have it.
 
 ## Installing
 
-There are no ready-made downloads yet, so you need to build the app yourself.
-It takes one command once the tools below are installed.
+Download the latest signed APK from the
+[GitHub Releases page](https://github.com/DanGLVK/OpenGXBuds/releases/latest),
+copy it to your phone and open it, or install it over USB with
+`adb install -r <path-to-apk>`.
 
-You will need:
+To build the app yourself, you will need:
 
 - **JDK 21** — the build fails on older versions.
 - **Android SDK 37** — install it through Android Studio or the command line
@@ -73,9 +75,7 @@ You will need:
 JAVA_HOME=/usr/lib/jvm/java-21-temurin-jdk ./gradlew assembleStandaloneRelease
 ```
 
-The finished APK is at `app/build/outputs/apk/standalone/release/`. Copy it to
-your phone and open it, or install it over USB with
-`adb install -r <path-to-apk>`.
+The finished APK is at `app/build/outputs/apk/standalone/release/`.
 
 The tips and user manual are optional and need a little extra setup; see
 [Tips and user manual](#tips-and-user-manual-optional) at the end.
@@ -102,24 +102,6 @@ The code is organised by job: `protocol/` builds and parses the messages the
 earbuds understand, `service/` keeps the Bluetooth connection alive, `state/`
 holds the app's data, `ui/` is the Compose interface, and `tools/` generates the
 help content.
-
-### Keeping Compose aligned when updating
-
-The project uses `compose-bom-alpha`, not the stable BOM. The stable one stops at
-Compose 1.13.0 while `activity-compose` 1.14 pulls UI 1.14.0-alpha01, and a
-mixed stack crashes on the first touch with `NoSuchFieldError` or
-`NoClassDefFoundError` on `ComposeUiFlags` — in the minified build only, so a
-debug build proves nothing.
-
-The alpha BOM pins the whole stack together (ui, foundation, animation, runtime,
-material3). After a dependency bump, confirm they still agree:
-
-```bash
-./gradlew :app:dependencyInsight --configuration standaloneReleaseRuntimeClasspath \
-    --dependency androidx.compose.foundation:foundation
-./gradlew :app:dependencyInsight --configuration standaloneReleaseRuntimeClasspath \
-    --dependency androidx.compose.ui:ui
-```
 
 ### Tips and user manual (optional)
 
