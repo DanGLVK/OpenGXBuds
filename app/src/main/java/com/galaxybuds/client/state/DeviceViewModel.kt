@@ -29,6 +29,7 @@ import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.core.NoiseControlMode
 import com.galaxybuds.client.core.SppMessage
 import com.galaxybuds.client.core.Uuids
+import com.galaxybuds.client.protocol.EqualizerModeCodec
 import com.galaxybuds.client.protocol.ExtendedStatusUpdateEvent
 import com.galaxybuds.client.protocol.SppMessageReceiver
 import com.galaxybuds.client.protocol.StatusUpdateEvent
@@ -546,6 +547,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
         val modelName = address?.let { PreferencesStore.getDeviceCache(it, "model") } ?: PreferencesStore.deviceModel
         if (address != null && modelName != null) {
             val model = Models.entries.firstOrNull { it.name == modelName } ?: Models.NULL
+            val cachedEqMode = EqualizerModeCodec.coerceCachedMode(
+                PreferencesStore.getDeviceCache(address, "eqMode")?.toIntOrNull()
+            )
             return UiState(
                 connected = BluetoothManager.isConnected,
                 model = model,
@@ -562,8 +566,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
                 noiseControlMode = NoiseControlMode.entries.getOrNull(
                     PreferencesStore.getDeviceCache(address, "ncMode")?.toIntOrNull() ?: -1
                 ) ?: NoiseControlMode.Off,
-                equalizerEnabled = PreferencesStore.getDeviceCache(address, "eqEnabled")?.toBoolean() ?: false,
-                equalizerMode = PreferencesStore.getDeviceCache(address, "eqMode")?.toIntOrNull() ?: 0,
+                equalizerEnabled = cachedEqMode != EqualizerModeCodec.OFF,
+                equalizerMode = cachedEqMode,
                 sideToneEnabled = PreferencesStore.getDeviceCache(address, "sideTone")?.toBoolean() ?: false,
                 callPathControl = PreferencesStore.getDeviceCache(address, "callPath")?.toBoolean() ?: false,
                 soundBalance = PreferencesStore.getDeviceCache(address, "soundBalance")?.toIntOrNull() ?: 16,
@@ -1219,6 +1223,9 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
 
         // Load cached device info
         val previous = _uiState.value
+        val cachedEqMode = EqualizerModeCodec.coerceCachedMode(
+            PreferencesStore.getDeviceCache(address, "eqMode")?.toIntOrNull()
+        )
         _uiState.value = previous.copy(
             model = model,
             deviceName = resolvedName ?: PreferencesStore.getDeviceCache(address, "name"),
@@ -1238,8 +1245,8 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
             noiseControlMode = NoiseControlMode.entries.getOrNull(
                 PreferencesStore.getDeviceCache(address, "ncMode")?.toIntOrNull() ?: -1
             ) ?: NoiseControlMode.Off,
-            equalizerEnabled = PreferencesStore.getDeviceCache(address, "eqEnabled")?.toBoolean() ?: false,
-            equalizerMode = PreferencesStore.getDeviceCache(address, "eqMode")?.toIntOrNull() ?: 0,
+            equalizerEnabled = cachedEqMode != EqualizerModeCodec.OFF,
+            equalizerMode = cachedEqMode,
             sideToneEnabled = PreferencesStore.getDeviceCache(address, "sideTone")?.toBoolean() ?: false,
             callPathControl = PreferencesStore.getDeviceCache(address, "callPath")?.toBoolean() ?: false,
             soundBalance = PreferencesStore.getDeviceCache(address, "soundBalance")?.toIntOrNull() ?: 16,
@@ -1285,16 +1292,22 @@ class DeviceViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setEqualizer(enabled: Boolean, preset: Int) {
+        val mode = if (enabled && preset in EqualizerModeCodec.FIRST_PRESET..EqualizerModeCodec.LAST_PRESET) {
+            preset
+        } else {
+            EqualizerModeCodec.OFF
+        }
+        val args = EqualizerModeCodec.encode(mode)
         val encoder = SetEqualizerEncoder()
         encoder.targetModel = _uiState.value.model
-        encoder.isEnabled = enabled
-        encoder.preset = preset
+        encoder.isEnabled = args.enabled
+        encoder.preset = args.preset
         if (!send(encoder.encode())) return
-        _uiState.value = _uiState.value.copy(equalizerEnabled = enabled, equalizerMode = preset)
+        _uiState.value = _uiState.value.copy(equalizerEnabled = args.enabled, equalizerMode = mode)
         val addr = targetAddress()
         if (addr != null) {
-            PreferencesStore.setDeviceCache(addr, "eqEnabled", enabled.toString())
-            PreferencesStore.setDeviceCache(addr, "eqMode", preset.toString())
+            PreferencesStore.setDeviceCache(addr, "eqEnabled", args.enabled.toString())
+            PreferencesStore.setDeviceCache(addr, "eqMode", mode.toString())
         }
     }
 

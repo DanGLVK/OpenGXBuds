@@ -17,7 +17,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.galaxybuds.client.R
 import com.galaxybuds.client.bt.BluetoothManager
-import com.galaxybuds.client.core.EqPreset
 import com.galaxybuds.client.core.Models
 import com.galaxybuds.client.core.MsgId
 import com.galaxybuds.client.core.NoiseControlMode
@@ -28,6 +27,7 @@ import com.galaxybuds.client.model.CustomActionStore
 import com.galaxybuds.client.model.CustomEventKind
 import com.galaxybuds.client.model.label
 import com.galaxybuds.client.notify.NotificationListener
+import com.galaxybuds.client.protocol.EqualizerModeCodec
 import com.galaxybuds.client.protocol.SppMessageReceiver
 import com.galaxybuds.client.protocol.encoders.LockTouchpadEncoder
 import com.galaxybuds.client.protocol.encoders.SetEqualizerEncoder
@@ -249,17 +249,24 @@ object CustomActionExecutor {
                 send(SppMessage(MsgId.NOISE_CONTROLS, payload = byteArrayOf(next.v.toByte()), model = model))
             }
             CustomEventKind.EqualizerToggle -> {
+                val targetMode = if (eqEnabled) {
+                    EqualizerModeCodec.OFF
+                } else {
+                    if (eqMode == EqualizerModeCodec.OFF) EqualizerModeCodec.DEFAULT_ON_MODE else eqMode
+                }
+                val args = EqualizerModeCodec.encode(targetMode)
                 val encoder = SetEqualizerEncoder()
                 encoder.targetModel = model
-                encoder.isEnabled = !eqEnabled
-                encoder.preset = eqMode
+                encoder.isEnabled = args.enabled
+                encoder.preset = args.preset
                 send(encoder.encode())
             }
             CustomEventKind.EqualizerNextPreset -> {
+                val args = EqualizerModeCodec.encode(EqualizerModeCodec.nextMode(eqMode))
                 val encoder = SetEqualizerEncoder()
                 encoder.targetModel = model
-                encoder.isEnabled = true
-                encoder.preset = (eqMode + 1) % EqPreset.entries.size
+                encoder.isEnabled = args.enabled
+                encoder.preset = args.preset
                 send(encoder.encode())
             }
             CustomEventKind.LockTouchpadToggle -> {

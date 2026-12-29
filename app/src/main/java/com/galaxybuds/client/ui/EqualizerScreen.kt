@@ -156,14 +156,14 @@ fun EqualizerScreen(onBack: () -> Unit, viewModel: DeviceViewModel = viewModel()
                                 label = presets[i * 2].second,
                                 selected = state.equalizerMode == presets[i * 2].first,
                                 enabled = enabled,
-                                onClick = { viewModel.setEqualizer(true, presets[i * 2].first) },
+                                onClick = { viewModel.setEqualizer(presets[i * 2].first != 0, presets[i * 2].first) },
                                 modifier = Modifier.weight(1f)
                             )
                             PresetButton(
                                 label = presets[i * 2 + 1].second,
                                 selected = state.equalizerMode == presets[i * 2 + 1].first,
                                 enabled = enabled,
-                                onClick = { viewModel.setEqualizer(true, presets[i * 2 + 1].first) },
+                                onClick = { viewModel.setEqualizer(presets[i * 2 + 1].first != 0, presets[i * 2 + 1].first) },
                                 modifier = Modifier.weight(1f)
                             )
                         }

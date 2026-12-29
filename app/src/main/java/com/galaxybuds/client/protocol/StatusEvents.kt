@@ -368,8 +368,9 @@ class ExtendedStatusUpdateEvent(
                 ncMode = if (ambientEnabled) NoiseControlMode.AmbientSound else NoiseControlMode.Off
                 ambientMode = u8(8)
                 ambientVolume = u8(9)
-                equalizerEnabled = u8(10) != 0
-                equalizerMode = u8(11)
+                val eqState = EqualizerModeCodec.decodeLegacyBuds(u8(11), u8(10) != 0)
+                equalizerEnabled = eqState.enabled
+                equalizerMode = eqState.mode
 
                 if (msg.size > 13) {
                     touchpadLock = u8(12) != 0
@@ -410,7 +411,9 @@ class ExtendedStatusUpdateEvent(
                     ncMode = if (ambientEnabled) NoiseControlMode.AmbientSound else NoiseControlMode.Off
                     ambientVolume = u8(9)
                     adjustSync = u8(10) == 1
-                    equalizerMode = u8(11)
+                    val eqState = EqualizerModeCodec.decodeModern(u8(11))
+                    equalizerEnabled = eqState.enabled
+                    equalizerMode = eqState.mode
                     touchpadLock = u8(12) != 0
                     touchpadOptionL = spec.touchMap.fromByte(((u8(13) and 0xF0) shr 4).toByte())
                     touchpadOptionR = spec.touchMap.fromByte((u8(13) and 0x0F).toByte())
@@ -429,7 +432,9 @@ class ExtendedStatusUpdateEvent(
                 } else {
                     // >= Buds Live
                     adjustSync = u8(8) == 1
-                    equalizerMode = u8(9)
+                    val eqState = EqualizerModeCodec.decodeModern(u8(9))
+                    equalizerEnabled = eqState.enabled
+                    equalizerMode = eqState.mode
                     touchpadLock = u8(10) != 0
 
                     if (!spec.supports(Features.AdvancedTouchLock, revision)) {
